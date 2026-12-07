@@ -26,11 +26,16 @@ export function EmptyState({
   );
 }
 
-export function PageHead({ title, children }: { title: ReactNode; children?: ReactNode }) {
+/**
+ * The page's heading and lede. `navTitle` marks a title the top bar's active tab already shows: it stays for screen
+ * readers but is not drawn again.
+ */
+export function PageHead({ title, navTitle = false, children }: { title: ReactNode; navTitle?: boolean; children?: ReactNode }) {
+  if (navTitle && !children) return <h1 className="sr-only">{title}</h1>;
   return (
     <div className="page-head">
       <div>
-        <h1 className="page-title">{title}</h1>
+        <h1 className={navTitle ? 'sr-only' : 'page-title'}>{title}</h1>
         {children && <p className="page-lede">{children}</p>}
       </div>
     </div>

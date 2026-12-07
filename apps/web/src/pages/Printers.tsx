@@ -543,7 +543,7 @@ export function Printers() {
     return (
       <>
         {banner}
-        <PageHead title="Printers" />
+        <PageHead title="Printers" navTitle />
         <ListSkeleton />
       </>
     );
@@ -552,7 +552,7 @@ export function Printers() {
   if (summaries.isError) {
     return (
       <>
-        <PageHead title="Printers" />
+        <PageHead title="Printers" navTitle />
         <div className="panel panel-pad load-error">
           <FormError>{summaries.error.message}</FormError>
           <button type="button" className="btn" onClick={() => void summaries.refetch()}>
@@ -573,7 +573,7 @@ export function Printers() {
     return (
       <>
         {banner}
-        <PageHead title="Printers" />
+        <PageHead title="Printers" navTitle />
         <EmptyState title="No printers shared with you yet">
           When a printer’s owner gives you access, it shows up here with its live status.
         </EmptyState>

@@ -7,7 +7,7 @@ export function Maintenance() {
   const tasks = useMaintenance();
   return (
     <>
-      <PageHead title="Maintenance">What your printers need, soonest first.</PageHead>
+      <PageHead title="Maintenance" navTitle>What your printers need, soonest first.</PageHead>
       <MaintenanceList tasks={tasks} showPrinter empty="No maintenance tasks on the printers you can see." />
     </>
   );

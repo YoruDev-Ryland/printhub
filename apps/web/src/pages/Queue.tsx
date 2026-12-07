@@ -361,11 +361,7 @@ export function Queue() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Queue</h1>
-        </div>
-      </div>
+      <h1 className="sr-only">Queue</h1>
       <LiveBanner status={live.status} />
       {body}
     </>

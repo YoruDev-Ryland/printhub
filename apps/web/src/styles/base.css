@@ -527,6 +527,10 @@ svg {
   color: var(--ink2);
   font-size: 13.5px;
 }
+/* A lede whose title is only read out (the tab already names the page) starts the page. */
+.sr-only + .page-lede {
+  margin-top: 0;
+}
 
 .empty {
   display: flex;

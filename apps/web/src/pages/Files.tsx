@@ -183,7 +183,7 @@ export function Files() {
   const head = (
     <div className="page-head files-head">
       <div>
-        <h1 className="page-title">Files</h1>
+        <h1 className="sr-only">Files</h1>
         <p className="page-lede">Sliced files you uploaded. Only you can see and print them.</p>
       </div>
       {canUpload && (

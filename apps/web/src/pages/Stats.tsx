@@ -216,7 +216,7 @@ export function Stats() {
     <div className="stats">
       <div className="page-head">
         <div>
-          <h1 className="page-title fleet-title">{hasPrints ? headline(v, words) : 'Stats'}</h1>
+          <h1 className={hasPrints ? 'page-title fleet-title' : 'sr-only'}>{hasPrints ? headline(v, words) : 'Stats'}</h1>
           {!hasPrints && <p className="page-lede">What got printed, by whom, and what it cost.</p>}
         </div>
         {controls}
