@@ -158,3 +158,7 @@ Build the agent for the machine you're on with `npm -w @printhub/agent run build
 ## Releases
 
 GitHub Actions builds a multi-arch (amd64, arm64) image on every push to `main` and on `v*` tags, and publishes it to `ghcr.io/<owner>/printhub`. The agent workflow builds and smoke-tests the agent as an OS service on Windows x64, Linux x64 and arm64, and macOS arm64 and x64, and attaches the zips to the release on `v*` tags.
+
+## Licence
+
+Printhub is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). You may use, change and share it. If you run a modified version for other people, including over a network, you must offer them its source under the same licence. The vendored go2rtc player in `apps/web/src/vendor/go2rtc` keeps its own MIT licence.
