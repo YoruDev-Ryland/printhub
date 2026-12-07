@@ -1,0 +1,88 @@
+/* Setup / sign-in / invite: one centred card on the canvas, logo above. */
+
+.auth {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--s10) var(--s4);
+}
+.auth-col {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.auth-logo {
+  margin-bottom: var(--s7);
+}
+.auth-card {
+  width: 100%;
+  padding: var(--s7) var(--s7) var(--s7);
+  border-radius: var(--r-xl);
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+.auth-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.auth-lede,
+.auth-text {
+  margin-top: 6px;
+  color: var(--ink2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.auth-card > .form,
+.auth-card > .skeleton-stack {
+  margin-top: var(--s6);
+}
+.auth-card > .form .btn-block {
+  margin-top: var(--s1);
+}
+.auth-card > .auth-text + .btn,
+.auth-card > .form-error {
+  margin-top: var(--s5);
+}
+.auth-card > .form-error + .btn {
+  margin-top: var(--s4);
+}
+.auth-foot {
+  margin-top: var(--s5);
+  color: var(--ink3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .auth {
+    place-items: start center;
+    padding-top: var(--s12);
+  }
+  .auth-card {
+    padding: var(--s6) var(--s5);
+  }
+}
+
+/* boot / unreachable server */
+.boot {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--s4);
+}
+.boot-logo {
+  opacity: 0.6;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.boot-error {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s4);
+}

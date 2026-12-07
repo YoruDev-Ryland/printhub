@@ -1,0 +1,76 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796405266799,
+      "tag": "0000_gigantic_mordo",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796416461072,
+      "tag": "0001_jazzy_shiver_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796525707339,
+      "tag": "0002_sleepy_rocket_raccoon",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796526388870,
+      "tag": "0003_tan_goliath",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796530041814,
+      "tag": "0004_red_the_hunter",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796616363619,
+      "tag": "0005_living_power_pack",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796624521227,
+      "tag": "0006_heavy_gravity",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796627638889,
+      "tag": "0007_crazy_franklin_richards",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796657853862,
+      "tag": "0008_pink_umar",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796660990902,
+      "tag": "0009_clear_wendell_vaughn",
+      "breakpoints": true
+    }
+  ]
+}

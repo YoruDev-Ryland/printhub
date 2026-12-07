@@ -1,0 +1,168 @@
+import { open } from 'node:fs/promises';
+import { SlicedFileMetaSchema, type SlicedFilament } from '@printhub/shared';
+import type { ParsedFile } from './types.js';
+
+const READ_SIZE = 1024 * 1024;
+
+async function readHeadAndTail(path: string): Promise<{ head: string; tail: string }> {
+  const fh = await open(path, 'r');
+  try {
+    const { size } = await fh.stat();
+    const read = async (position: number, length: number): Promise<string> => {
+      const buf = Buffer.alloc(length);
+      const { bytesRead } = await fh.read(buf, 0, length, position);
+      return buf.toString('latin1', 0, bytesRead);
+    };
+    const head = await read(0, Math.min(size, READ_SIZE));
+    const tail = size <= READ_SIZE ? head : await read(Math.max(0, size - READ_SIZE), READ_SIZE);
+    return { head, tail };
+  } finally {
+    await fh.close();
+  }
+}
+
+/** Last value of every `; key = value` comment line. One linear pass, no regexes. */
+function keyValues(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let start = 0;
+  while (start < text.length) {
+    let end = text.indexOf('\n', start);
+    if (end < 0) end = text.length;
+    if (text.charCodeAt(start) === 59 /* ; */) {
+      const line = text.slice(start, end);
+      const eq = line.indexOf('=');
+      if (eq >= 0 && eq <= 64) out.set(line.slice(1, eq).trim(), line.slice(eq + 1).trim());
+    }
+    start = end + 1;
+  }
+  return out;
+}
+
+function list(value: string | null): string[] {
+  if (value === null) return [];
+  return value
+    .split(/[;,]/)
+    .map((s) => s.trim().replace(/^"(.*)"$/, '$1'))
+    .filter((s, i, a) => s !== '' || i < a.length - 1);
+}
+
+function numbers(value: string | null): number[] {
+  return list(value).map(Number);
+}
+
+/** A finite, non-negative number or null. */
+function nonNegative(n: number | undefined): number | null {
+  return n !== undefined && Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function parseDuration(value: string | null): number | null {
+  if (value === null) return null;
+  const parts = [...value.slice(0, 200).matchAll(/(\d+)\s*([dhms])/g)];
+  if (parts.length === 0) return null;
+  const unit = { d: 86400, h: 3600, m: 60, s: 1 } as const;
+  return parts.reduce((sum, m) => sum + Number(m[1]) * unit[m[2] as keyof typeof unit], 0);
+}
+
+function normalizeColor(value: string | undefined): string | null {
+  if (!value) return null;
+  const m = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(value);
+  return m ? `#${m[1]!.toLowerCase()}` : null;
+}
+
+interface Thumb {
+  type: 'png' | 'jpg';
+  data: Buffer;
+  pixels: number;
+}
+
+/** Largest PNG/JPG thumbnail block; QOI and vendor formats are ignored. */
+function largestThumbnail(text: string): Thumb | null {
+  let best: Thumb | null = null;
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const begin = /^;\s*thumbnail(_JPG)? begin (\d+)x(\d+) \d+/.exec(lines[i]!);
+    if (!begin) continue;
+    const parts: string[] = [];
+    let j = i + 1;
+    for (; j < lines.length && !/^;\s*thumbnail(_JPG)? end/.test(lines[j]!); j++) {
+      parts.push(lines[j]!.replace(/^;\s*/, '').trim());
+    }
+    if (j >= lines.length) break; // truncated block
+    i = j;
+    const data = Buffer.from(parts.join(''), 'base64');
+    const isPng = data.length > 8 && data.readUInt32BE(0) === 0x89504e47;
+    const isJpg = data.length > 3 && data[0] === 0xff && data[1] === 0xd8;
+    if ((begin[1] ? !isJpg : !isPng) || data.length === 0) continue;
+    const pixels = Number(begin[2]) * Number(begin[3]);
+    if (!best || pixels > best.pixels) best = { type: begin[1] ? 'jpg' : 'png', data, pixels };
+  }
+  return best;
+}
+
+export async function parseGcode(path: string): Promise<ParsedFile> {
+  const { head, tail } = await readHeadAndTail(path);
+  const tailKv = keyValues(tail);
+  const headKv = keyValues(head);
+  const find = (key: string): string | null => tailKv.get(key) ?? headKv.get(key) ?? null;
+
+  const usedG = numbers(find('filament used [g]'));
+  const usedMm = numbers(find('filament used [mm]'));
+  const types = list(find('filament_type'));
+  const colours = list(find('filament_colour'));
+  const nozzles = numbers(find('nozzle_diameter')).filter((n) => Number.isFinite(n) && n > 0);
+  const extruders = Math.max(usedG.length, usedMm.length, types.length, colours.length, nozzles.length);
+
+  const filaments: SlicedFilament[] = [];
+  for (let tool = 0; tool < extruders; tool++) {
+    const g = usedG[tool];
+    const mm = usedMm[tool];
+    if (!((g !== undefined && g > 0) || (mm !== undefined && mm > 0))) continue;
+    filaments.push({
+      id: tool + 1,
+      material: types[tool] ? types[tool]!.toUpperCase() : null,
+      colorHex: normalizeColor(colours[tool]),
+      grams: nonNegative(g),
+      tool,
+      trayInfoIdx: null,
+    });
+  }
+
+  const totalRaw = find('total filament used [g]');
+  const thumb = largestThumbnail(head) ?? largestThumbnail(tail);
+  const genAt = head.search(/^; ?generated by /m);
+  const genLine = genAt < 0 ? '' : head.slice(genAt, genAt + 200).split('\n')[0]!.trim();
+  const generated = /^;\s?generated by (.+?)(?: on \d{4}-\d\d-\d\d.*)?$/.exec(genLine);
+
+  const candidate = {
+    kind: 'gcode',
+    printerModel: find('printer_model') || null,
+    printerModelId: null,
+    slicer: generated?.[1]?.trim() || null,
+    projectFilamentCount: extruders,
+    plates: [
+      {
+        index: 1,
+        estimatedS: parseDuration(find('estimated printing time (normal mode)')),
+        weightG: totalRaw === null ? null : nonNegative(Number(totalRaw)),
+        filaments,
+        nozzleDiametersMm: nozzles,
+        thumbnail: thumb?.type ?? null,
+      },
+    ],
+  };
+  const parsed = SlicedFileMetaSchema.safeParse(candidate);
+  // Hostile values that slip past extraction: fall back to the all-null meta rather than throwing.
+  const meta = parsed.success
+    ? parsed.data
+    : SlicedFileMetaSchema.parse({
+        kind: 'gcode',
+        printerModel: null,
+        printerModelId: null,
+        slicer: null,
+        projectFilamentCount: 0,
+        plates: [{ index: 1, estimatedS: null, weightG: null, filaments: [], nozzleDiametersMm: [], thumbnail: null }],
+      });
+  const thumbnails: ParsedFile['thumbnails'] = new Map();
+  if (thumb && parsed.success) thumbnails.set(1, { type: thumb.type, data: thumb.data });
+  return { meta, thumbnails };
+}

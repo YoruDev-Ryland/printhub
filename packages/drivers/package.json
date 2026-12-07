@@ -1,0 +1,39 @@
+{
+  "name": "@printhub/drivers",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "development": "./test/support/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "fake-moonraker": "tsx scripts/fake-moonraker.ts",
+    "fake-bambu": "tsx scripts/fake-bambu.ts"
+  },
+  "dependencies": {
+    "@printhub/shared": "*",
+    "basic-ftp": "^6.2.6",
+    "mqtt": "^5.17.0",
+    "ws": "^8.18.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "aedes": "^1.2.0",
+    "tsx": "^4.23.15"
+  }
+}

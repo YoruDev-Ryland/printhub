@@ -1,0 +1,783 @@
+/* Printers page: a list view and a camera-led cards view. */
+
+/* ---------- headline ---------- */
+.fleet-title span {
+  color: var(--ink3);
+  font-weight: 400;
+}
+.fleet-lede b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.fleet-ctrls {
+  display: flex;
+  flex: none;
+  gap: var(--s2);
+  align-items: center;
+}
+
+/* ---------- status dot + label ---------- */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ink4);
+}
+.state-hot .dot {
+  background: var(--acc);
+}
+.state-fault {
+  color: var(--fault-ink);
+}
+.state-fault .dot {
+  background: var(--fault);
+}
+.state-ok .dot {
+  background: var(--ok);
+}
+/* in rows the dot stands alone, so it gets a soft halo */
+.prow-name .state-hot .dot {
+  box-shadow: 0 0 0 3px var(--acc-dim);
+}
+.prow-name .state-fault .dot {
+  box-shadow: 0 0 0 3px var(--fault-dim);
+}
+.prow-name .state-ok .dot {
+  box-shadow: 0 0 0 3px var(--ok-dim);
+}
+.tone-ok {
+  color: var(--ok);
+}
+.tone-fault {
+  color: var(--fault-ink);
+}
+.tone-ink {
+  color: var(--ink);
+}
+
+/* ---------- cameras: thumbnails, the live player, the no-camera tile ---------- */
+.cam {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: var(--well);
+}
+.cam-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cam-fill {
+  position: absolute;
+  inset: 0;
+}
+/* idle and offline printers: the picture steps back, like the rest of the row */
+.prow-quiet .cam-thumb img,
+.pcard-quiet .cam-thumb img {
+  filter: saturate(0.4) brightness(0.8);
+}
+
+.camview-media,
+.camview-media video-rtc {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.camview-media video {
+  object-fit: contain;
+}
+.camview-cover .camview-media video {
+  object-fit: cover;
+}
+.camview-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  padding: var(--s4);
+  background: var(--well);
+  color: var(--ink3);
+  font-size: 12.5px;
+  text-align: center;
+  animation: fade-in var(--dur) var(--ease);
+}
+.camview-connecting {
+  align-items: flex-start;
+  justify-content: flex-end;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.camview-label {
+  padding: 3px 7px;
+  border-radius: var(--r-sm);
+  background: var(--raise2);
+  color: var(--ink2);
+  font: 500 11px var(--font-mono);
+}
+.camview-msg .btn {
+  margin-top: 2px;
+}
+:root[data-theme='light'] .camview-over {
+  background: var(--raise2);
+}
+:root[data-theme='light'] .camview-label {
+  background: var(--raise);
+}
+.cam-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--well);
+  color: var(--ink4);
+  font-size: 12px;
+}
+.cam-hinted {
+  padding: var(--s3);
+  text-align: center;
+  text-wrap: balance;
+}
+.cam-hinted span {
+  max-width: 34ch;
+}
+.cam-compact {
+  width: 128px;
+  border-radius: 6px;
+  outline: 1px solid var(--line2);
+  outline-offset: -1px;
+  gap: 4px;
+  font-size: 11px;
+}
+.cam-compact.cam-hinted {
+  padding: 4px 6px;
+}
+.cam-compact.cam-hinted span {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+:root[data-theme='light'] .cam-empty {
+  background: var(--raise2);
+  color: var(--ink3);
+}
+
+/* ---------- layer-tick progress ---------- */
+.layerbar {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 10px;
+  border-radius: 3px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, var(--well) 0 3px, transparent 3px 4px),
+    var(--raise2);
+}
+.layerbar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: repeating-linear-gradient(90deg, var(--acc) 0 3px, transparent 3px 4px);
+  transition: width var(--dur-slow) var(--ease);
+}
+.layerbar-paused i {
+  background: repeating-linear-gradient(90deg, var(--ink3) 0 3px, transparent 3px 4px);
+}
+.layerbar-done i {
+  background: repeating-linear-gradient(90deg, var(--ok) 0 3px, transparent 3px 4px);
+}
+
+/* ---------- filament swatches ---------- */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+}
+.swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--swatch-edge);
+}
+.swatch-group {
+  margin-left: 5px;
+}
+.swatch-active {
+  box-shadow:
+    0 0 0 1.5px var(--raise),
+    0 0 0 2.5px var(--ink);
+}
+.swatch-empty {
+  background: repeating-linear-gradient(135deg, var(--raise2) 0 2px, transparent 2px 4px);
+}
+.swatches-none {
+  font-size: 12px;
+  color: var(--ink4);
+}
+
+/* ---------- small things ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  padding: 2px 7px;
+  border-radius: var(--r-sm);
+  background: var(--raise2);
+  color: var(--ink2);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.chip-flat {
+  margin-top: 0;
+}
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--ink3);
+  cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.icon-btn:hover,
+.icon-btn[data-state='open'] {
+  background: var(--raise2);
+  color: var(--ink);
+}
+.menu-item-danger,
+.menu-item-danger svg,
+.menu-item-danger[data-highlighted],
+.menu-item-danger[data-highlighted] svg {
+  color: var(--fault-ink);
+}
+.menu-item-danger[data-highlighted] {
+  background: var(--fault-dim);
+}
+
+/* ---------- reconnecting banner: informs, never blocks ---------- */
+.live-banner {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--s2));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 var(--s4);
+  padding: 6px var(--s3);
+  border-radius: 999px;
+  background: var(--raise);
+  box-shadow: var(--float);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  animation: fade-in var(--dur) var(--ease);
+}
+.live-banner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acc);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.live-banner-dot-fault {
+  background: var(--fault);
+}
+.live-banner-sub {
+  color: var(--ink3);
+  font-weight: 400;
+}
+
+/* ---------- attention card ---------- */
+.attn {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  margin-bottom: var(--s6);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--raise);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fault) 40%, transparent);
+}
+.attn-ok {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ok) 40%, transparent);
+}
+.attn + .attn {
+  margin-top: calc(var(--s3) - var(--s6));
+}
+.attn > .cam {
+  height: 100%;
+  min-height: 100%;
+}
+.attn-name a {
+  color: inherit;
+  text-decoration: none;
+}
+.attn-name a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+}
+.attn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--s4) var(--s5);
+}
+.attn-t {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+.attn-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.attn-md {
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+.attn-menu {
+  margin-left: auto;
+  margin-right: -6px;
+}
+.attn-why {
+  max-width: 72ch;
+  color: var(--ink2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.attn-why b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.attn-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: auto;
+  padding-top: 2px;
+}
+.attn-note {
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+.attn-meta {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink3);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- printer list ---------- */
+.grp {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 2px var(--s2);
+  color: var(--ink3);
+  font-size: 12px;
+  font-weight: 500;
+}
+.grp span {
+  color: var(--ink4);
+}
+.plist {
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+.prow {
+  display: grid;
+  grid-template-columns: 128px minmax(150px, 1fr) minmax(220px, 1.7fr) 104px 152px 40px 28px;
+  grid-template-areas: 'cam id prog eta sw who menu';
+  gap: var(--s5);
+  align-items: center;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}
+.prow:first-child {
+  border-top: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+}
+.prow:last-child {
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+}
+.prow:only-child {
+  border-radius: var(--r-lg);
+}
+.prow,
+.pcard {
+  position: relative;
+  transition: background-color var(--dur) var(--ease);
+}
+.prow:hover {
+  background: color-mix(in srgb, var(--raise2) 55%, var(--raise));
+}
+/* The name links to the printer; its ::after covers the whole row or card. Menus and buttons sit above it. */
+.plink {
+  color: inherit;
+  text-decoration: none;
+}
+.plink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+.plink:focus-visible {
+  outline: none;
+}
+.plink:focus-visible::after {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--acc) 80%, transparent);
+}
+.prow-menu,
+.pcard-menu,
+.prow-error {
+  position: relative;
+  z-index: 2;
+}
+.prow > .cam {
+  grid-area: cam;
+}
+.prow-id {
+  grid-area: id;
+  min-width: 0;
+}
+.prow-prog {
+  grid-area: prog;
+  min-width: 0;
+}
+.prow-eta {
+  grid-area: eta;
+}
+.prow-sw {
+  grid-area: sw;
+}
+.prow-who {
+  grid-area: who;
+  color: var(--ink4);
+  font-size: 12.5px;
+  text-align: right;
+}
+/* who started the job: initials, the full name on hover */
+.prow-who .prow-avatar {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  font-size: 10.5px;
+}
+.prow-by-inline {
+  display: none;
+}
+.pcard-by {
+  margin-left: auto;
+  color: var(--ink3);
+  font-size: 12px;
+}
+.prow-menu {
+  grid-area: menu;
+  display: flex;
+  justify-content: flex-end;
+}
+.prow-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.prow-name-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.prow-md {
+  margin-top: 2px;
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+.prow-error {
+  margin-top: 4px;
+  color: var(--fault-ink);
+  font-size: 12px;
+}
+.prog {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.prog b {
+  width: 44px;
+  flex: none;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.prow-sub {
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--ink3);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.prow-status {
+  color: var(--ink2);
+  font-size: 13px;
+}
+.prow-status b {
+  font-weight: 500;
+}
+.prow-hint {
+  margin-top: 6px;
+  color: var(--ink3);
+  font-size: 12px;
+}
+.prow-wait {
+  color: var(--ink3);
+  font-size: 13px;
+}
+.prow-eta b {
+  display: block;
+  font: 500 14px var(--font-mono);
+}
+.prow-eta span {
+  color: var(--ink3);
+  font-size: 12px;
+}
+
+/* ---------- cards view: camera-led grid ---------- */
+.pgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--s4);
+}
+.pcard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+.pcard:hover {
+  box-shadow: 0 0 0 1px var(--line2);
+}
+.pcard > .cam {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.pcard-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+  padding: 14px var(--s4) var(--s4);
+}
+.pcard-t {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.pcard-t > .state {
+  margin-top: 2px;
+  margin-left: auto;
+}
+.pcard-id {
+  min-width: 0;
+}
+.pcard-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pcard-menu {
+  margin: -4px -6px 0 0;
+}
+.pcard-job {
+  min-width: 0;
+}
+.pcard-big {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.pcard-big strong {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.pcard-big span {
+  color: var(--ink2);
+  font-size: 13px;
+}
+.pcard-big b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.pcard-job .layerbar {
+  display: block;
+}
+.pcard-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: auto;
+}
+
+/* loading rows */
+.prow-skel {
+  grid-template-columns: 128px minmax(150px, 1fr) minmax(220px, 1.7fr);
+  grid-template-areas: none;
+}
+.prow-skel .skeleton {
+  height: 14px;
+}
+.prow-skel .skeleton.cam {
+  width: 128px;
+  height: auto;
+  border-radius: 6px;
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 1180px) {
+  .prow {
+    grid-template-columns: 96px minmax(150px, 1fr) minmax(200px, 1.7fr) 96px 152px 40px 28px;
+    grid-template-areas: 'cam id prog eta sw who menu';
+  }
+  .prow > .cam,
+  .prow-skel .skeleton.cam {
+    width: 96px;
+  }
+  .prow-skel {
+    grid-template-columns: 96px minmax(150px, 1fr) minmax(200px, 1.7fr);
+  }
+  .attn {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 960px) {
+  .prow {
+    grid-template-columns: 96px minmax(140px, 1fr) minmax(180px, 1.6fr) 88px 148px 28px;
+    grid-template-areas: 'cam id prog eta sw menu';
+    gap: var(--s4);
+  }
+  .prow-who {
+    display: none;
+  }
+  .prow-by-inline {
+    display: inline;
+  }
+}
+
+/* phone: each row becomes a small stacked card */
+@media (max-width: 720px) {
+  .attn {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .attn > .cam {
+    display: none;
+  }
+  .attn-has-cam > .cam {
+    display: block;
+    height: auto;
+    min-height: 0;
+  }
+  .attn-body {
+    padding: var(--s4);
+  }
+  .attn-meta {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .prow {
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'cam id menu'
+      'prog prog prog'
+      'eta eta sw';
+    gap: var(--s3) var(--s3);
+    padding: 14px var(--s4);
+  }
+  .prow-eta {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s2);
+  }
+  .prow-eta b {
+    display: inline;
+  }
+  .prow-sw {
+    justify-self: end;
+  }
+  .prow-skel {
+    grid-template-columns: 1fr;
+  }
+  .prow > .cam,
+  .prow-skel .skeleton.cam {
+    width: 88px;
+  }
+  .fleet-title span {
+    display: block;
+  }
+  .pgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page-head:has(.fleet-ctrls) {
+    flex-wrap: wrap;
+  }
+}
+
+/* A queued print waits on this printer's bed: the confirm button sits under the name (list) or above the foot (cards). */
+.prow-bed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}

@@ -1,0 +1,5 @@
+# Override for local builds: docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  printhub:
+    build: .
+    image: printhub:local

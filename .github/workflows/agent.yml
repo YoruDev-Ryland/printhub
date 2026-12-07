@@ -1,0 +1,103 @@
+name: agent
+# Builds the Printhub agent executable on every OS it ships for, installs it as a service against a real hub,
+# kills it and checks the service manager brings it back. On v* tags the zips are attached to the release.
+# Runs on pull requests that touch the agent or what it builds on, on v* tags, and by hand (Actions > agent > Run workflow).
+on:
+  pull_request:
+    paths:
+      - apps/agent/**
+      - apps/server/**
+      - packages/**
+      - package-lock.json
+      - .nvmrc
+      - .github/workflows/agent.yml
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: agent-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest # linux x64
+          - ubuntu-24.04-arm # linux arm64
+          - windows-latest # windows x64
+          - macos-latest # macos arm64
+          - macos-15-intel # macos x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the executable and zip
+        run: npm -w @printhub/agent run build:exe
+      - name: --version
+        shell: bash
+        run: |
+          exe=$(ls apps/agent/dist/printhub-agent-*-* | grep -v '\.zip$')
+          version=$("$exe" --version)
+          echo "$exe --version: $version"
+          test "$version" = "$(node -p "require('./apps/agent/package.json').version")"
+      - name: Bundled ffmpeg (Windows and Linux)
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          # The LGPL ffmpeg is fetched against the SHA-256 pinned in fetch-ffmpeg.mjs and sits next to go2rtc
+          if [ -f apps/agent/dist/ffmpeg.exe ]; then
+            ffmpeg=apps/agent/dist/ffmpeg.exe
+          elif [ -f apps/agent/dist/ffmpeg ]; then
+            ffmpeg=apps/agent/dist/ffmpeg
+          else
+            echo 'no bundled ffmpeg in apps/agent/dist'
+            exit 1
+          fi
+          "$ffmpeg" -version > "$RUNNER_TEMP/ffmpeg-version.txt"
+          head -n 1 "$RUNNER_TEMP/ffmpeg-version.txt"
+          test -s apps/agent/dist/ffmpeg-LICENSE.txt
+          test -f apps/agent/dist/go2rtc -o -f apps/agent/dist/go2rtc.exe
+          # a wrong checksum must fail the download
+          if node --input-type=module -e "import { fetchVerified } from './apps/agent/build/fetch-go2rtc.mjs'; await fetchVerified('https://nodejs.org/dist/index.json', '0'.repeat(64), 'checksum-check')"; then
+            echo 'a checksum mismatch did not fail the build'
+            exit 1
+          fi
+      - name: Build the hub for the smoke test
+        run: npm run build -w @printhub/shared -w @printhub/drivers -w @printhub/server
+      - name: Service smoke test (install, kill, restart, uninstall)
+        run: node apps/agent/build/service-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agent-${{ matrix.os }}
+          path: apps/agent/dist/printhub-agent-*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: agent-*
+          merge-multiple: true
+          path: zips
+      - name: Attach the zips to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes
+          gh release upload "$TAG" zips/*.zip --clobber

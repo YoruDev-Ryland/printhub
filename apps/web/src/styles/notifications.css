@@ -1,0 +1,74 @@
+/* Notifications: ntfy setup and per-event preferences. Sections reuse the settings form layout. */
+
+.notif-topic {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.notif-topic > .field {
+  flex: 1;
+  min-width: 0;
+}
+/* sit level with the input, below the label */
+.notif-topic > .btn {
+  margin-top: 22px;
+}
+.notif-remove {
+  margin-left: auto;
+}
+
+.notif-rows {
+  display: flex;
+  flex-direction: column;
+}
+.notif-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px) 52px;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line);
+}
+.notif-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.notif-row:last-child {
+  padding-bottom: 0;
+}
+.notif-row-label {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.notif-row-state {
+  margin: 0;
+  text-align: right;
+}
+.notif-row-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .notif-topic {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .notif-topic > .btn {
+    margin-top: 0;
+    align-self: flex-start;
+  }
+  .notif-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .notif-row-label {
+    grid-column: 1 / -1;
+  }
+}
+
+/* a printer's Discord section sits under the connection form, outside it */
+.notif-printer {
+  max-width: 640px;
+  margin-top: var(--s4);
+}

@@ -1,0 +1,18 @@
+# go2rtc alone, for local development of the hub (`npm -w @printhub/server run dev`):
+#   docker compose -f compose.dev.yaml up -d
+# and set PRINTHUB_GO2RTC_URL=http://127.0.0.1:1984 in .env.development.
+# Same image and settings (HUB_GO2RTC_CONFIG) as compose.yaml, but its API is published on loopback so the dev hub can reach it.
+services:
+  go2rtc:
+    image: alexxit/go2rtc:1.10.0
+    command:
+      - go2rtc
+      - -config
+      - /config/go2rtc.yaml
+      - -config
+      - '{"app":{"modules":["api","ws","http","mjpeg","mp4","ffmpeg","exec","rtsp"]},"api":{"listen":":1984","allow_paths":["/api","/api/streams","/api/frame.jpeg","/api/ws"]},"exec":{"allow_paths":["ffmpeg"]},"ffmpeg":{"bambu":"-use_wallclock_as_timestamps 1 -probesize 1000000 -analyzeduration 500000 -rtsp_transport tcp -i {input}"},"rtsp":{"listen":""},"webrtc":{"listen":""},"srtp":{"listen":""},"rtmp":{"listen":""}}'
+    tmpfs:
+      - /config
+    ports:
+      - "127.0.0.1:1984:1984"
+    restart: unless-stopped

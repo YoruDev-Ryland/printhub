@@ -1,0 +1,131 @@
+/* Queue page: sections of rows, each with the plate preview first, like the files grid. */
+
+.qsection + .qsection {
+  margin-top: var(--s8);
+}
+.qsection-title {
+  margin-bottom: var(--s3);
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.qlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.qrow {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+.qrow-skel {
+  min-height: 72px;
+}
+
+.qthumb {
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 56px;
+  border-radius: var(--r);
+  background: var(--well);
+  overflow: hidden;
+}
+.qthumb img {
+  position: absolute;
+  inset: var(--s1);
+  width: calc(100% - 2 * var(--s1));
+  height: calc(100% - 2 * var(--s1));
+  object-fit: contain;
+}
+.qthumb-none {
+  display: grid;
+  place-items: center;
+}
+.qthumb-none .ticks {
+  width: 40px;
+}
+:root[data-theme='light'] .qthumb {
+  background: var(--raise2);
+}
+
+.qrow-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.qrow-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qrow-plate {
+  margin-left: var(--s2);
+  color: var(--ink3);
+  font-weight: 400;
+}
+.qrow-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.qrow-target {
+  color: var(--ink3);
+}
+.qrow-status {
+  color: var(--ink2);
+  font-size: 13px;
+}
+.qrow-status-bad {
+  color: var(--fault-ink);
+}
+.qrow-pos {
+  color: var(--ink3);
+  font-size: 12px;
+}
+.qrow-acts {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.qwarn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+  padding: var(--s3);
+  border-radius: var(--r);
+  background: var(--acc-dim);
+  color: var(--ink);
+  font-size: 13px;
+  list-style: none;
+}
+
+@media (max-width: 640px) {
+  .qrow {
+    flex-wrap: wrap;
+  }
+  .qrow-acts {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}

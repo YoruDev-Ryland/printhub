@@ -1,0 +1,165 @@
+/* Stats: a headline, four totals, one bar chart and two tables. Same quiet panels as the rest of the app. */
+
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.stats .page-head {
+  margin-bottom: var(--s1);
+}
+.stats-ctrls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.stats-note {
+  margin-top: calc(-1 * var(--s2));
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+
+/* ---------- totals ---------- */
+.sfigs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+.sfig {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: var(--s4) 18px;
+  min-width: 0;
+}
+.sfig + .sfig {
+  border-left: 1px solid var(--line);
+}
+.sfig-label {
+  color: var(--ink3);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.sfig-value {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sfig-skel {
+  height: 72px;
+}
+.schart-skel {
+  height: 200px;
+}
+
+/* ---------- chart ---------- */
+.schart {
+  margin: 0;
+}
+.schart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+.schart-head .panel-title {
+  margin: 0;
+}
+.schart-max {
+  color: var(--ink3);
+  font-size: 12px;
+}
+.schart-plot {
+  display: block;
+  width: 100%;
+  height: 140px;
+  overflow: visible;
+}
+.schart-bar {
+  fill: var(--acc);
+  opacity: 0.85;
+  transition: opacity var(--dur) var(--ease);
+}
+.schart-hit {
+  fill: transparent;
+}
+.schart-slot:hover .schart-bar {
+  opacity: 1;
+}
+.schart-base {
+  stroke: var(--line2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.schart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--s2);
+  color: var(--ink3);
+  font-size: 11.5px;
+}
+
+/* ---------- tables ---------- */
+.stable-title {
+  margin: 0;
+  padding: var(--s4) 18px var(--s1);
+}
+.stable-scroll {
+  overflow-x: auto;
+}
+.stable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.stable th {
+  padding: var(--s3) 18px var(--s2);
+  color: var(--ink3);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.stable tbody th,
+.stable td {
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--ink2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.stable tbody th {
+  color: var(--ink);
+  font-weight: 500;
+}
+.stable tbody th.stable-muted {
+  color: var(--ink3);
+  font-weight: 400;
+}
+.stable .stable-n {
+  text-align: right;
+}
+.stable tbody td:last-child {
+  color: var(--ink);
+}
+
+@media (max-width: 700px) {
+  .sfigs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sfig:nth-child(odd) {
+    border-left: 0;
+  }
+  .sfig:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .stats .page-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .stats-ctrls {
+    justify-content: flex-start;
+  }
+}

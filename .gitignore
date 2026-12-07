@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+data/
+go2rtc/
+# …but not the vendored go2rtc player (web)
+!apps/web/src/vendor/go2rtc/
+.env.development
+

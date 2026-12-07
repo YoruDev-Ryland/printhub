@@ -1,0 +1,458 @@
+/*
+ * Starting a print: the rich select (Radix Select), the start-print dialog with its filament mapping and preflight
+ * checks, and the "Print a file…" picker. Workbench-tight like Settings: 4px grid, hairlines over boxes.
+ */
+
+/* ---------- rich select (Radix Select): an .input that opens a list ---------- */
+.rsel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding-right: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.rsel:disabled {
+  color: var(--ink3);
+  cursor: default;
+}
+.rsel[data-placeholder] .rsel-value {
+  color: var(--ink4);
+}
+.rsel-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rsel-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--ink3);
+}
+.rsel-content {
+  z-index: 80; /* above dialogs (71) */
+  min-width: var(--radix-select-trigger-width);
+  max-height: min(320px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--float);
+  font-size: 13px;
+  transform-origin: var(--radix-select-content-transform-origin);
+  animation: pop-in var(--dur) var(--ease);
+}
+:root[data-theme='dark'] .rsel-content {
+  background: var(--raise2);
+}
+.rsel-viewport {
+  padding: var(--s1);
+}
+.rsel-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 5px var(--s2);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  cursor: default;
+  user-select: none;
+  outline: none;
+}
+.rsel-item[data-highlighted] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.rsel-item[data-disabled] {
+  color: var(--ink3);
+}
+.rsel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rsel-aside {
+  margin-left: auto;
+  padding-left: var(--s3);
+  color: var(--ink3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rsel-why {
+  color: var(--ink3);
+}
+.rsel-check {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--ink);
+}
+.rsel-aside + .rsel-check {
+  margin-left: 0;
+}
+
+/* ---------- the start-print dialog ---------- */
+.sp {
+  display: flex;
+  flex-direction: column;
+}
+.sp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.sp-head-id {
+  min-width: 0;
+}
+.sp-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sp-title .mono {
+  font-size: 14px;
+  font-weight: 500;
+}
+.sp-sub {
+  margin-top: 3px;
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+/* plate previews: the slicer's render on the inset well, like the Files cards */
+.sp-thumb,
+.sp-plate-thumb,
+.pick-thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--r);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:root[data-theme='light'] .sp-thumb,
+:root[data-theme='light'] .sp-plate-thumb,
+:root[data-theme='light'] .pick-thumb {
+  background: var(--raise2);
+}
+.sp-thumb {
+  width: 52px;
+  height: 52px;
+}
+.sp-thumb img,
+.sp-plate-thumb img,
+.pick-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sp-thumb .ticks,
+.pick-thumb .ticks {
+  width: 60%;
+  height: 6px;
+}
+.sp-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin-top: var(--s5);
+}
+.sp-form .dialog-acts {
+  margin-top: var(--s1);
+}
+.sp-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+}
+.sp-fields:has(> :nth-child(2)) {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+.sp-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.sp-plate-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-xs);
+}
+.sp-plate-thumb .ticks {
+  width: 14px;
+  height: 4px;
+}
+.rsel-value .sp-plate-facts {
+  display: none; /* the list shows them; the trigger keeps to the plate */
+}
+.sp-plate-facts {
+  color: var(--ink3);
+  font-size: 12px;
+}
+.sp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.sp-h {
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.sp-opt {
+  align-self: flex-start;
+}
+.sp-confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.sp-confirm .cam {
+  flex: none;
+  width: 96px;
+  border-radius: var(--r);
+  overflow: hidden;
+}
+.sp-confirm .check {
+  color: var(--ink);
+}
+.sp-hint {
+  color: var(--ink2);
+  font-size: 13px;
+}
+.sp-ask {
+  color: var(--ink2);
+  font-size: 13px;
+}
+
+/* ---------- filament → slot ---------- */
+.fmap {
+  list-style: none;
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.fmap-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1.25fr);
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s2) var(--s2) var(--s3);
+}
+.fmap-row + .fmap-row {
+  border-top: 1px solid var(--line);
+}
+.fmap-want,
+.fmap-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.fmap-want .swatch {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.fmap-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fmap-id b {
+  font-size: 13px;
+  font-weight: 500;
+}
+.fmap-meta {
+  color: var(--ink3);
+  font-size: 12px;
+}
+/* the arrow from what the slicer wants to where it comes from: a hairline with a tip */
+.fmap-to {
+  position: relative;
+  height: 1px;
+  background: var(--line2);
+}
+.fmap-to::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -3px;
+  border: 3.5px solid transparent;
+  border-left-color: var(--ink4);
+  border-right: 0;
+}
+.fmap-slot .swatch {
+  flex: none;
+}
+.fmap-slot-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fmap-slot-mat {
+  color: var(--ink3);
+  font-size: 12px;
+}
+.fmap-pick {
+  height: 32px;
+  font-size: 13px;
+}
+.fmap-fixed {
+  padding: 0 var(--s1);
+  color: var(--ink2);
+  font-size: 13px;
+}
+.fmap-none {
+  color: var(--ink3);
+  font-size: 13px;
+}
+
+/* ---------- preflight checks: blocks (needs-you red) over warnings (amber) ---------- */
+.preflight {
+  transition: opacity var(--dur) var(--ease);
+}
+.preflight-stale {
+  opacity: 0.55;
+}
+.pre-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  list-style: none;
+}
+.pre-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: 8px var(--s3);
+  border-radius: var(--r);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pre-row svg {
+  flex: none;
+  margin-top: 1px;
+}
+.pre-block {
+  background: var(--fault-dim);
+  color: var(--fault-ink);
+}
+.pre-warn {
+  background: var(--acc-dim);
+  color: var(--ink);
+}
+.pre-warn svg {
+  color: var(--acc);
+}
+.pre-info {
+  background: var(--raise);
+  color: var(--ink2);
+}
+.pre-info svg {
+  color: var(--ink3);
+}
+.pre-ok {
+  padding-inline: 0;
+  color: var(--ok);
+  font-weight: 500;
+}
+.pre-pending {
+  padding-inline: 0;
+  color: var(--ink3);
+}
+.pre-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 6px 3px 0;
+  border-radius: 50%;
+  background: var(--ink4);
+  animation: pulse 1.2s var(--ease) infinite;
+}
+
+/* ---------- "Print a file…" picker ---------- */
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(360px, 50dvh);
+  overflow-y: auto;
+  padding: var(--s1); /* room for the focus ring inside the scroller */
+  list-style: none;
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pick-list li {
+  position: relative;
+}
+.pick-row:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+.pick-list li + li {
+  border-top: 1px solid var(--line);
+}
+.pick-row {
+  display: flex;
+  border-radius: var(--r);
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease);
+}
+.pick-row:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.pick-thumb {
+  width: 44px;
+  height: 44px;
+}
+.pick-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pick-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pick-meta {
+  color: var(--ink3);
+  font-size: 12px;
+}
+.pick-empty {
+  color: var(--ink2);
+  font-size: 13px;
+}
+.dialog-acts-split {
+  justify-content: space-between;
+}
+
+/* ---------- phone ---------- */
+@media (max-width: 560px) {
+  .sp-fields:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fmap-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .fmap-to {
+    display: none;
+  }
+  .sp-confirm {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

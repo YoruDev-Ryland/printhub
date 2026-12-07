@@ -1,0 +1,44 @@
+# Printhub deployment. Copy .env.example to .env first.
+#   docker compose pull && docker compose up -d
+# Local build instead of pulling:  docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  printhub:
+    image: ghcr.io/${PRINTHUB_IMAGE_OWNER:-OWNER}/printhub:${PRINTHUB_TAG:-main}
+    env_file: .env
+    environment:
+      PRINTHUB_DATA_DIR: /data
+      # The camera relay below. Browsers never reach go2rtc: every camera request goes through Printhub.
+      PRINTHUB_GO2RTC_URL: http://go2rtc:1984
+    # Reaps ffmpeg and passes stop signals on, so `docker compose stop` shuts Printhub down cleanly.
+    init: true
+    # ./data is created if missing and given to PUID:PGID from .env (default 10001:10001) at every start.
+    volumes:
+      - ./data:/data
+    # Binding to the host's Tailscale IP fails if Docker starts before Tailscale after a reboot: see
+    # "Reaching Printhub over Tailscale" in the README.
+    ports:
+      - "${PRINTHUB_HOST_BIND:-127.0.0.1}:${PRINTHUB_HOST_PORT:-8080}:8080"
+    depends_on:
+      - go2rtc
+    restart: unless-stopped
+
+  # Camera relay for built-in printers (printers on an agent use the go2rtc on the agent's PC).
+  # - Pinned: the agent bundles the same go2rtc release.
+  # - No `ports:`: only the printhub container reaches its API, on the compose network.
+  # - Configured only at runtime: Printhub registers streams through the API. go2rtc writes them into its
+  #   config file, which lives on tmpfs, so no camera URL ever reaches the disk.
+  # - RTSP, WebRTC and the other listeners are off; only the API (1984) listens.
+  # - Locked down (apps/server/src/cameras/go2rtc.ts HUB_GO2RTC_CONFIG, kept equal by a test): only the modules
+  #   the relay needs (no echo/expr command sources), exec may start ffmpeg only, and the API serves only the
+  #   endpoints Printhub uses (no /api/config, /api/restart or web UI).
+  go2rtc:
+    image: alexxit/go2rtc:1.10.0
+    command:
+      - go2rtc
+      - -config
+      - /config/go2rtc.yaml
+      - -config
+      - '{"app":{"modules":["api","ws","http","mjpeg","mp4","ffmpeg","exec","rtsp"]},"api":{"listen":":1984","allow_paths":["/api","/api/streams","/api/frame.jpeg","/api/ws"]},"exec":{"allow_paths":["ffmpeg"]},"ffmpeg":{"bambu":"-use_wallclock_as_timestamps 1 -probesize 1000000 -analyzeduration 500000 -rtsp_transport tcp -i {input}"},"rtsp":{"listen":""},"webrtc":{"listen":""},"srtp":{"listen":""},"rtmp":{"listen":""}}'
+    tmpfs:
+      - /config
+    restart: unless-stopped

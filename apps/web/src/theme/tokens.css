@@ -1,0 +1,134 @@
+/*
+ * Printhub design tokens: a dark "graphite" theme and a light "studio" theme.
+ * Everything else in the UI is built from these; no raw colours outside this file
+ * (the logo's #ff9000 lives in Logo.tsx by design).
+ */
+
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #141312;
+  --raise: #1a1917;
+  --raise2: #211f1c;
+  --well: #0f0e0d;
+  --line: rgba(255, 236, 210, 0.07);
+  --line2: rgba(255, 236, 210, 0.13);
+  --ink: #ece8e1;
+  --ink2: #b3ada3;
+  --ink3: #7d776e;
+  --ink4: #57524b;
+  --acc: #f2994a;
+  --acc-dim: rgba(242, 153, 74, 0.14);
+  --fault: #e5534b;
+  --fault-ink: #f08a83;
+  --fault-dim: rgba(229, 83, 75, 0.11);
+  --ok: #5fb98f;
+  --ok-dim: rgba(95, 185, 143, 0.13);
+  /* primary button background / ink, raised-surface edge, avatar */
+  --pbg: #ece8e1;
+  --pink: #151412;
+  --lift: 0 0 0 1px var(--line);
+  --av: #3b352c;
+  --avink: #e6c9a4;
+  /* floating layers (menus, tooltips) */
+  --float: 0 0 0 1px var(--line2), 0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+  /* chart series (categorical, fixed order: tool 0…3). Validated with the dataviz palette checker against
+     --raise; dark steps sit in the dark lightness band, so slot 1 is a deeper orange than --acc. */
+  --chart-1: #e76624;
+  --chart-2: #338ced;
+  --chart-3: #00a888;
+  --chart-4: #9887ef;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --canvas: #f6f5f2;
+  --raise: #fff;
+  --raise2: #efede8;
+  --well: #e4e1da;
+  --line: rgba(27, 26, 23, 0.08);
+  --line2: rgba(27, 26, 23, 0.15);
+  --ink: #1b1a17;
+  --ink2: #56534d;
+  --ink3: #8c887f;
+  --ink4: #b5b1a8;
+  --acc: #a46a2e;
+  --acc-dim: #f4e8da;
+  --fault: #c4372c;
+  --fault-ink: #b4322a;
+  --fault-dim: #fbeae8;
+  --ok: #2e7a57;
+  --ok-dim: #e5f2eb;
+  --pbg: #1b1a17;
+  --pink: #fff;
+  --lift: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --av: #e7dccb;
+  --avink: #6b4a22;
+  --float: 0 0 0 1px var(--line), 0 12px 32px -8px rgba(27, 26, 23, 0.18), 0 2px 6px rgba(27, 26, 23, 0.06);
+  --chart-1: #a46a2e;
+  --chart-2: #257de0;
+  --chart-3: #00b894;
+  --chart-4: #6a4ce2;
+}
+
+:root {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  /* neutral edge around filament swatches: mid-grey so it reads on both themes and on any filament colour */
+  --swatch-edge: rgba(127, 127, 127, 0.25);
+  /* controls laid over a live camera picture: same in both themes, the picture decides the backdrop */
+  --scrim: rgba(10, 10, 9, 0.62);
+  --scrim-strong: rgba(10, 10, 9, 0.85);
+  --on-scrim: #ebe7e0;
+  --on-scrim-dim: #a9a49b;
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  /* 4px spacing grid */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s7: 28px;
+  --s8: 32px;
+  --s10: 40px;
+  --s12: 48px;
+
+  --r-xs: 4px;
+  --r-sm: 5px;
+  --r: 7px; /* controls: buttons, inputs, segmented */
+  --r-lg: 10px; /* cards, panels */
+  --r-xl: 12px;
+
+  --control-h: 32px;
+  --topbar-h: 56px;
+
+  --dur: 160ms;
+  --dur-slow: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* focus ring: accent, offset from the element so it reads on any surface */
+  --focus: 0 0 0 2px var(--canvas), 0 0 0 4px color-mix(in srgb, var(--acc) 80%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+}

@@ -1,0 +1,178 @@
+{
+  "info": {
+    "command": "get_version",
+    "module": [
+      {
+        "flag": 3,
+        "hw_ver": "N/A",
+        "loader_ver": "00.00.00.00",
+        "name": "ota",
+        "product_name": "Bambu Lab H2C",
+        "sn": "31B00000000001",
+        "sw_ver": "01.01.00.00",
+        "visible": true
+      },
+      {
+        "flag": 0,
+        "hw_ver": "N3F05",
+        "loader_ver": "00.00.00.00",
+        "name": "n3f/0",
+        "product_name": "AMS 2 Pro (1)",
+        "sn": "REDACTED",
+        "sw_ver": "03.00.21.29",
+        "visible": true
+      },
+      {
+        "flag": 0,
+        "hw_ver": "AHB03",
+        "loader_ver": "00.00.06.16",
+        "name": "ahb",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "02.04.11.91",
+        "visible": false
+      },
+      {
+        "flag": 0,
+        "hw_ver": "N/A",
+        "loader_ver": "00.00.00.00",
+        "name": "ixmj",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "00.00.16.83",
+        "visible": false
+      },
+      {
+        "flag": 0,
+        "hw_ver": "N/A",
+        "loader_ver": "00.00.00.00",
+        "name": "mc-sub",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "00.00.00.00",
+        "visible": false
+      },
+      {
+        "flag": 0,
+        "hw_ver": "TH08",
+        "loader_ver": "00.00.17.22",
+        "name": "th",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "01.00.20.63",
+        "visible": false
+      },
+      {
+        "flag": 0,
+        "hw_ver": "EXT07",
+        "loader_ver": "00.00.01.00",
+        "name": "ext",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "00.00.08.18",
+        "visible": false
+      },
+      {
+        "flag": 0,
+        "hw_ver": "SMC09",
+        "loader_ver": "00.00.09.26",
+        "name": "smc",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "00.00.13.57",
+        "visible": false
+      },
+      {
+        "flag": 0,
+        "hw_ver": "WTM04",
+        "loader_ver": "00.00.08.26",
+        "name": "wtm",
+        "product_name": "WTM",
+        "sn": "REDACTED",
+        "sw_ver": "01.00.11.19",
+        "visible": true
+      },
+      {
+        "flag": 0,
+        "hw_ver": "WTM04",
+        "loader_ver": "00.00.08.26",
+        "name": "wtm/16",
+        "product_name": "WTM",
+        "sn": "REDACTED",
+        "sw_ver": "01.00.11.19",
+        "visible": true
+      },
+      {
+        "flag": 0,
+        "hw_ver": "WTM04",
+        "loader_ver": "00.00.08.26",
+        "name": "wtm/17",
+        "product_name": "WTM",
+        "sn": "REDACTED",
+        "sw_ver": "01.00.11.19",
+        "visible": true
+      },
+      {
+        "flag": 0,
+        "hw_ver": "WTM04",
+        "loader_ver": "00.00.08.26",
+        "name": "wtm/18",
+        "product_name": "WTM",
+        "sn": "REDACTED",
+        "sw_ver": "01.00.11.19",
+        "visible": true
+      },
+      {
+        "flag": 0,
+        "hw_ver": "WTM04",
+        "loader_ver": "00.00.08.26",
+        "name": "wtm/19",
+        "product_name": "WTM",
+        "sn": "REDACTED",
+        "sw_ver": "01.00.11.19",
+        "visible": true
+      },
+      {
+        "flag": 0,
+        "hw_ver": "WTM04",
+        "loader_ver": "00.00.08.26",
+        "name": "wtm/21",
+        "product_name": "WTM",
+        "sn": "REDACTED",
+        "sw_ver": "01.00.11.19",
+        "visible": true
+      },
+      {
+        "flag": 0,
+        "hw_ver": "TM03",
+        "loader_ver": "00.00.01.01",
+        "name": "tm",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "00.00.12.26",
+        "visible": false
+      },
+      {
+        "flag": 0,
+        "hw_ver": "MC09",
+        "loader_ver": "02.00.71.23",
+        "name": "mc",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "02.00.71.23",
+        "visible": false
+      },
+      {
+        "flag": 0,
+        "hw_ver": "AP05",
+        "loader_ver": "00.00.02.02",
+        "name": "ap2",
+        "product_name": "",
+        "sn": "REDACTED",
+        "sw_ver": "00.00.16.83",
+        "visible": false
+      }
+    ],
+    "sequence_id": "0"
+  }
+}

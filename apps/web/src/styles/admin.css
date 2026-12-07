@@ -1,0 +1,275 @@
+/* People & access and per-printer access: tables and role pills. */
+
+.crumb {
+  margin-bottom: 10px;
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+.crumb a {
+  color: var(--ink3);
+  text-decoration: none;
+  border-radius: var(--r-xs);
+}
+.crumb a:hover {
+  color: var(--ink);
+}
+
+.people-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--s6);
+  align-items: start;
+}
+.access-panel {
+  max-width: 880px;
+}
+
+/* ---------- data table ---------- */
+.dtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.dtable th {
+  padding: var(--s3) 18px var(--s2);
+  color: var(--ink3);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.dtable td {
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--ink2);
+  vertical-align: middle;
+}
+.dtable .col-act {
+  text-align: right;
+  white-space: nowrap;
+}
+.dtable .col-joined {
+  color: var(--ink3);
+  white-space: nowrap;
+}
+.dtable tr[aria-busy='true'] td {
+  opacity: 0.7;
+  transition: opacity var(--dur) var(--ease);
+}
+.cell-note {
+  color: var(--ink4);
+  font-size: 12px;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.avatar-sm {
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+.person-name {
+  color: var(--ink);
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.person-you {
+  color: var(--ink3);
+  font-size: 12px;
+}
+
+/* ---------- pills ---------- */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pill,
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: var(--raise2);
+  color: var(--ink2);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pill-strong {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  background: none;
+}
+.pill-fault {
+  background: var(--fault-dim);
+  color: var(--fault-ink);
+}
+.role-pill-owner {
+  background: var(--acc-dim);
+  color: var(--acc);
+}
+
+/* ---------- native select, styled as a control ---------- */
+.select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.select-wrap > svg {
+  position: absolute;
+  right: 8px;
+  color: var(--ink3);
+  pointer-events: none;
+}
+.select {
+  height: 30px;
+  min-width: 112px;
+  padding: 0 28px 0 10px;
+  border: 0;
+  border-radius: var(--r);
+  appearance: none;
+  background: var(--canvas);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  transition: box-shadow var(--dur) var(--ease);
+}
+:root[data-theme='dark'] .select {
+  background: var(--well);
+}
+.select:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.select:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--acc),
+    0 0 0 3px var(--acc-dim);
+}
+.select:disabled {
+  color: var(--ink3);
+  cursor: progress;
+}
+.select-grow {
+  flex: 1;
+  min-width: 160px;
+}
+.select-grow .select {
+  width: 100%;
+}
+
+/* ---------- checkbox ---------- */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink2);
+  font-size: 13px;
+  cursor: pointer;
+}
+.check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--acc);
+  cursor: inherit;
+}
+.check input:disabled {
+  cursor: default;
+}
+.check-inline .check-text {
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+
+/* ---------- invite ---------- */
+.invite {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.invite .panel-title {
+  margin-bottom: -6px;
+}
+.invite-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.copy-row {
+  display: flex;
+  gap: var(--s2);
+}
+.copy-row .input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-h);
+  font-size: 12px;
+}
+
+/* ---------- add person ---------- */
+.add-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.add-person .field-label {
+  flex-basis: 100%;
+  margin-bottom: 2px;
+}
+.add-person .form-error {
+  flex-basis: 100%;
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 960px) {
+  .people-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* phone: table rows stack into two lines */
+@media (max-width: 600px) {
+  .dtable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .dtable tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--s2) var(--s3);
+    padding: var(--s3) var(--s4);
+    border-top: 1px solid var(--line);
+  }
+  .dtable tbody tr:first-child {
+    border-top: 0;
+  }
+  .dtable td {
+    padding: 0;
+    border-top: 0;
+  }
+  .dtable .col-joined {
+    display: none;
+  }
+  .panel-foot,
+  .panel-pad {
+    padding-left: var(--s4);
+    padding-right: var(--s4);
+  }
+}

@@ -1,0 +1,172 @@
+/* Maintenance: dense rows like History (name, progress, state, actions) that stack into cards on a phone, and a
+   small panel on a printer's Overview. Progress reuses the layer-tick bar, toned by state. */
+
+.mlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 240px) 88px 132px;
+  align-items: center;
+  gap: var(--s4);
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+  font-size: 13px;
+}
+.mrow-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.mrow-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mrow-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.mrow-printer {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+  border-radius: var(--r-xs);
+  transition: text-decoration-color var(--dur) var(--ease);
+}
+.mrow-printer:hover {
+  text-decoration-color: currentColor;
+}
+.mrow-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.mrow-progress .mbar {
+  flex: none;
+  width: 100%;
+}
+.mrow-used {
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.mrow-overdue .mrow-used,
+.mrow-due .mrow-used {
+  color: var(--fault-ink);
+}
+.mrow-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s1);
+}
+.mrow-btns {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.mrow-error {
+  max-width: 220px;
+  color: var(--fault-ink);
+  font-size: 12px;
+  text-align: right;
+}
+
+/* The bar's fill follows the state: OK is neutral, Soon the accent (the bar's default), Due and Overdue a fault. */
+.mbar-mute i {
+  background: repeating-linear-gradient(90deg, var(--ink3) 0 3px, transparent 3px 4px);
+}
+.mbar-fault i {
+  background: repeating-linear-gradient(90deg, var(--fault) 0 3px, transparent 3px 4px);
+}
+
+/* The interval: a number and its unit side by side. */
+.mt-every {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--s2);
+}
+
+/* Overview: only the tasks that need attention. */
+.mpanel {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mpanel li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px var(--s2);
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.mpanel li:first-child {
+  border-top: 0;
+}
+.mpanel-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mpanel .mbar {
+  grid-column: 1 / -1;
+  height: 6px;
+}
+.mpanel-used {
+  grid-column: 1 / -1;
+  color: var(--ink2);
+  font-size: 12px;
+}
+
+/* Narrower: the row becomes a card, the name and state on top, progress and actions beneath. */
+@media (max-width: 760px) {
+  .mrow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s3);
+  }
+  .mrow-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .mrow-state {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .mrow-progress {
+    grid-column: 1 / -1;
+  }
+  .mrow-acts {
+    grid-column: 1 / -1;
+    align-items: flex-start;
+  }
+  .mrow-acts:empty {
+    display: none;
+  }
+  .mrow-error {
+    text-align: left;
+  }
+}

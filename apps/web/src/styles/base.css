@@ -1,0 +1,595 @@
+/* Reset, typography and the small component kit shared by every page. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-size-adjust: 100%;
+  background: var(--canvas);
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 14px/1.45 var(--font-sans);
+  font-feature-settings: 'ss01' off;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+a {
+  color: inherit;
+}
+img,
+svg {
+  display: block;
+}
+svg {
+  flex: none;
+}
+
+::selection {
+  background: var(--acc-dim);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* utilities */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.mono {
+  font-family: var(--font-mono);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- logo ---------- */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.11em;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.logo b {
+  font-weight: 700;
+  padding: 0.11em 0.28em 0.17em;
+  border-radius: 4px;
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-h);
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--raise);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+.btn:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--raise2);
+}
+.btn:focus-visible {
+  box-shadow: 0 0 0 1px var(--line2), var(--focus);
+}
+.btn-primary {
+  background: var(--pbg);
+  color: var(--pink);
+  box-shadow: none;
+}
+.btn-primary:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--pbg) 88%, var(--canvas));
+}
+.btn-primary:focus-visible {
+  box-shadow: var(--focus);
+}
+.btn-danger {
+  background: var(--fault);
+  color: #fff;
+  box-shadow: none;
+}
+.btn-ghost {
+  background: none;
+  box-shadow: none;
+  color: var(--ink2);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--raise2);
+  color: var(--ink);
+}
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  color: var(--ink3);
+}
+/* a disabled primary steps down to a quiet filled chip instead of a washed-out slab */
+.btn-primary:disabled,
+.btn-primary[aria-disabled='true'] {
+  background: var(--raise2);
+  color: var(--ink3);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* busy (pending) keeps the primary look, just dimmed */
+.btn-primary[aria-busy='true'] {
+  background: var(--pbg);
+  color: var(--pink);
+  opacity: 0.7;
+  cursor: progress;
+}
+.btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.btn-block {
+  width: 100%;
+  height: 36px;
+}
+
+/* ---------- segmented control (Radix ToggleGroup, type="single") ---------- */
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--r);
+  background: var(--raise2);
+}
+.seg-wide {
+  display: flex;
+  width: 100%;
+}
+.seg-wide .seg-item {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+}
+.seg-item {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.seg-item:hover {
+  color: var(--ink);
+}
+.seg-item[data-state='on'],
+/* Radix Tabs triggers styled as a segmented control */
+.seg-item[data-state='active'] {
+  background: var(--raise);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+.seg-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* a disabled button can't receive pointer events; its wrapper carries the tooltip */
+.disabled-wrap {
+  display: inline-flex;
+  border-radius: var(--r);
+}
+.disabled-wrap > :disabled {
+  pointer-events: none;
+}
+
+/* ---------- surfaces ---------- */
+.card {
+  background: var(--raise);
+  border-radius: var(--r-lg);
+  box-shadow: var(--lift);
+}
+
+/* panels: the raised surface data views sit on */
+.panel {
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+.panel-pad {
+  padding: var(--s4) 18px;
+}
+.panel-pad-tight {
+  padding-bottom: 0;
+}
+.load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.panel-title {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.panel-text {
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.panel-foot {
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+
+/* ---------- form controls ---------- */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.field-hint {
+  font-size: 12px;
+  color: var(--ink3);
+}
+.field-hint-warn {
+  color: var(--fault-ink);
+}
+.check-hint {
+  margin-top: calc(-1 * var(--s2));
+  padding-left: 23px;
+}
+.field-error {
+  font-size: 12px;
+  color: var(--fault-ink);
+}
+/* inset: a touch darker than the surface it sits on */
+.input {
+  height: 36px;
+  width: 100%;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--r);
+  background: var(--canvas);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  font-size: 14px;
+  transition: box-shadow var(--dur) var(--ease);
+}
+:root[data-theme='dark'] .input {
+  background: var(--well);
+}
+.input::placeholder {
+  color: var(--ink4);
+}
+.input:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.input:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--acc),
+    0 0 0 3px var(--acc-dim);
+}
+.input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--fault);
+}
+
+.form-error {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+  padding: 9px var(--s3);
+  border-radius: var(--r);
+  background: var(--fault-dim);
+  color: var(--fault-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.form-error svg {
+  margin-top: 1px;
+}
+
+/* ---------- menus (Radix DropdownMenu) ---------- */
+.menu {
+  z-index: 50;
+  min-width: 200px;
+  padding: var(--s1);
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--float);
+  font-size: 13px;
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: pop-in var(--dur) var(--ease);
+}
+:root[data-theme='dark'] .menu {
+  background: var(--raise2);
+}
+.menu-note {
+  padding: var(--s2);
+  color: var(--ink3);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-sm);
+  color: var(--ink2);
+  text-decoration: none;
+  cursor: default;
+  user-select: none;
+  outline: none;
+}
+.menu-item svg {
+  color: var(--ink3);
+}
+.menu-item[data-highlighted] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+.menu-item[data-highlighted] svg {
+  color: var(--ink2);
+}
+.menu-item[aria-current='page'],
+.menu-item[data-state='checked'] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.menu-item-end {
+  margin-left: auto;
+  display: inline-flex;
+}
+.menu-item .menu-item-end svg,
+.menu-item svg.menu-item-end {
+  color: var(--ink);
+}
+.menu-sep {
+  height: 1px;
+  margin: var(--s1) calc(var(--s1) * -1);
+  background: var(--line);
+}
+.menu-label {
+  padding: var(--s2) var(--s2) var(--s1);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink4);
+}
+
+/* ---------- confirmation dialogs (Radix AlertDialog) ---------- */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: color-mix(in srgb, var(--canvas) 70%, transparent);
+  animation: fade-in var(--dur) var(--ease);
+}
+.dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 71;
+  width: min(420px, calc(100vw - 32px));
+  padding: var(--s5);
+  border-radius: var(--r-xl);
+  background: var(--raise);
+  box-shadow: var(--float);
+  transform: translate(-50%, -50%);
+  animation: fade-in var(--dur) var(--ease);
+}
+:root[data-theme='dark'] .dialog {
+  background: var(--raise2);
+}
+.dialog-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.dialog-text {
+  margin-top: 6px;
+  color: var(--ink2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.dialog-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin-top: var(--s5);
+}
+
+/* ---------- tooltips (Radix Tooltip) ---------- */
+.tooltip {
+  z-index: 60;
+  padding: 5px var(--s2);
+  border-radius: var(--r-sm);
+  background: var(--pbg);
+  color: var(--pink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  animation: fade-in var(--dur) var(--ease);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- avatar ---------- */
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--av);
+  color: var(--avink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  flex: none;
+}
+.avatar-lg {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+
+/* ---------- page scaffolding & empty states ---------- */
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin-bottom: var(--s5);
+}
+.page-title {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.page-lede {
+  max-width: 78ch;
+  margin-top: 5px;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+  padding: var(--s10) var(--s8);
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+/* the empty layer-tick strip: the app's "nothing here yet" motif (EmptyState, file previews) */
+.ticks,
+.empty-ticks {
+  display: block;
+  height: 10px;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(90deg, var(--well) 0 3px, transparent 3px 4px),
+    var(--raise2);
+}
+.empty-ticks {
+  width: 132px;
+  margin-bottom: var(--s6);
+}
+.empty-eyebrow {
+  margin-bottom: 6px;
+  font: 500 12px var(--font-mono);
+  color: var(--ink3);
+}
+.empty-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.empty-body {
+  max-width: 52ch;
+  margin-top: 6px;
+  color: var(--ink2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.empty-action {
+  margin-top: var(--s5);
+}
+
+.skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.skeleton {
+  display: block;
+  height: 36px;
+  border-radius: var(--r);
+  background: var(--raise2);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.skeleton-short {
+  width: 40%;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}

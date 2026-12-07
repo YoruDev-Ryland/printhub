@@ -1,0 +1,169 @@
+/* History: filters, then dense rows that stack into cards on a phone. Rows reuse the queue's thumbnail tile. */
+
+.hfilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.hfilters-date {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink3);
+  font-size: 11.5px;
+}
+.hfilters-date .input {
+  width: 148px;
+  height: 30px;
+  font-size: 13px;
+}
+
+.hrow {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 104px 84px 84px 108px 76px 88px;
+  align-items: center;
+  gap: var(--s4);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+  font-size: 13px;
+}
+.hrow-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.hrow-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hrow-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.hrow-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hrow-outside {
+  color: var(--ink3);
+}
+.hrow-when {
+  color: var(--ink2);
+}
+.hrow-dur,
+.hrow-cost {
+  color: var(--ink2);
+}
+.hrow-fil {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink2);
+}
+.hrow-cost {
+  text-align: right;
+  color: var(--ink);
+}
+.hrow-partial {
+  margin-left: 2px;
+  color: var(--acc);
+  cursor: help;
+}
+.hrow-assign {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s1);
+}
+.hrow-assign .btn {
+  gap: 4px;
+}
+.hrow-error {
+  max-width: 220px;
+  color: var(--fault-ink);
+  font-size: 12px;
+  text-align: right;
+}
+.hlist-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--s4);
+}
+/* Wide: the facts sit in the row's own columns. */
+.hrow-facts {
+  display: contents;
+}
+.hlist-more-error {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Narrower: the row becomes a card, thumbnail beside the name, the facts in one wrapping line beneath. */
+@media (max-width: 1000px) {
+  .hrow {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: var(--s2) var(--s3);
+  }
+  .hrow-main {
+    grid-column: 2;
+  }
+  .hrow-outcome {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .hrow-facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    grid-column: 1 / -1;
+    gap: var(--s1) var(--s4);
+  }
+  .hrow-cost {
+    text-align: left;
+  }
+  .hrow-assign {
+    grid-column: 1 / -1;
+    align-items: flex-start;
+  }
+  .hrow-assign:empty {
+    display: none;
+  }
+}
+
+/* A quiet text link in the row's second line that opens the print's timelapse. */
+.hrow-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur) var(--ease);
+}
+.hrow-link:hover {
+  text-decoration-color: currentColor;
+}
+.hrow-link:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
