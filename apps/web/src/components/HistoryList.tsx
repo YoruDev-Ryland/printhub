@@ -12,6 +12,7 @@ import { formatDuration, formatWeight } from '../lib/files';
 import {
   NO_FILTERS,
   OUTCOME_LABEL,
+  OUTCOME_TONE,
   endedAgo,
   formatCost,
   hasFilters,
@@ -21,8 +22,6 @@ import {
 } from '../lib/history';
 import { initials } from '../lib/people';
 import { queryKeys } from '../lib/session';
-
-const TONE: Record<EndedStatus, string> = { finished: 'ok', failed: 'fault', cancelled: 'mute', start_failed: 'mute' };
 
 function Thumb({ entry }: { entry: HistoryEntry }) {
   const [broken, setBroken] = useState(false);
@@ -112,7 +111,7 @@ function Row({ entry, showPrinter, onPlay }: { entry: HistoryEntry; showPrinter:
           )}
         </span>
       </div>
-      <span className={`state state-${TONE[status]} hrow-outcome`}>
+      <span className={`state state-${OUTCOME_TONE[status]} hrow-outcome`}>
         <span className="dot" aria-hidden="true" />
         {OUTCOME_LABEL[status]}
       </span>

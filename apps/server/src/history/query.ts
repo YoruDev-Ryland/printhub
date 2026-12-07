@@ -28,6 +28,9 @@ function viewable(userId: string): SQL {
   return sql`${jobs.printerId} in (select ${printerGrants.printerId} from ${printerGrants} where ${printerGrants.userId} = ${userId})`;
 }
 
+/** `text` as a LIKE pattern that matches it literally anywhere, with `\` as the escape character. */
+const containsPattern = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+
 export const encodeCursor = (endedAt: number, id: string): string => Buffer.from(`${endedAt}:${id}`).toString('base64url');
 
 export function decodeCursor(cursor: string): { endedAt: number; id: string } | null {
@@ -78,6 +81,8 @@ export function historyPage(db: Reader, userId: string, q: HistoryQuery): Histor
   if (q.outcome !== undefined) where.push(eq(jobs.status, q.outcome));
   if (q.from !== undefined) where.push(gte(jobs.endedAt, q.from));
   if (q.to !== undefined) where.push(lt(jobs.endedAt, q.to));
+  // SQLite's LIKE ignores ASCII case.
+  if (q.q !== undefined) where.push(sql`${jobs.fileName} like ${containsPattern(q.q)} escape '\\'`);
   if (q.cursor !== undefined) {
     const c = decodeCursor(q.cursor);
     if (!c) return null;

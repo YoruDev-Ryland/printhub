@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import { DropdownMenu, Tooltip } from 'radix-ui';
+import { DropdownMenu } from 'radix-ui';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Me } from '@printhub/shared';
@@ -13,9 +12,10 @@ import { maintenanceBadgeCount, useMaintenanceLive } from '../lib/maintenance';
 import { queueBadgeCount, useQueueLive } from '../lib/queue';
 import { useTheme, type Theme } from '../theme/theme';
 import { Logo } from './Logo';
+import { Search } from './Search';
 import { UploadButton } from './UploadButton';
 import { UploadTray } from './Uploads';
-import { BellIcon, CheckIcon, ChevronDownIcon, SettingsIcon, LogOutIcon, PeopleIcon, SearchIcon, UploadIcon } from './Icons';
+import { BellIcon, CheckIcon, ChevronDownIcon, SettingsIcon, LogOutIcon, PeopleIcon, UploadIcon } from './Icons';
 
 export const TABS = [
   { to: '/printers', label: 'Printers' },
@@ -25,20 +25,6 @@ export const TABS = [
   { to: '/stats', label: 'Stats' },
   { to: '/maintenance', label: 'Maintenance' },
 ] as const;
-
-/** A small hint for things that exist in the design but are not built yet. */
-export function ComingSoonTip({ children, label = 'Coming soon' }: { children: ReactNode; label?: string }) {
-  return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content className="tooltip" side="bottom" sideOffset={6}>
-          {label}
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
-  );
-}
 
 function CompactTabs() {
   const { pathname } = useLocation();
@@ -206,13 +192,7 @@ export function AppShell({ me }: { me: Me }) {
               </nav>
               <CompactTabs />
               <div className="topbar-end">
-                <ComingSoonTip label="Search is coming soon">
-                  <button type="button" className="search" aria-disabled="true" aria-label="Search (coming soon)">
-                    <SearchIcon className="search-icon" />
-                    <span className="search-text">Search files, jobs, printers…</span>
-                    <kbd>⌘K</kbd>
-                  </button>
-                </ComingSoonTip>
+                <Search />
                 <UploadAndPrint />
                 <AccountMenu me={me} />
               </div>

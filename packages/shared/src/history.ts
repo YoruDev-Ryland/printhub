@@ -28,6 +28,8 @@ export interface HistoryPage {
 
 export const HISTORY_PAGE_SIZE = 50;
 export const HISTORY_MAX_LIMIT = 100;
+export const HISTORY_MAX_SEARCH = 100;
+const LONG_SEARCH = `Use at most ${HISTORY_MAX_SEARCH} characters in a search`;
 
 const BAD_CURRENCY = 'Use a three-letter currency code, such as USD or EUR';
 const BAD_MATERIAL = 'Material names use letters, numbers, spaces and + - . (up to 20)';
@@ -45,6 +47,13 @@ export const HistoryQuerySchema = z.object({
   outcome: z.enum(ENDED_STATUSES).optional(),
   from: epochMs.optional(),
   to: epochMs.optional(),
+  /** Part of the file name, any case; blank means no filter. */
+  q: z
+    .string()
+    .trim()
+    .max(HISTORY_MAX_SEARCH, LONG_SEARCH)
+    .transform((v) => v || undefined)
+    .optional(),
   cursor: z.string().min(1).max(200).optional(),
   limit: z.coerce.number().int().min(1).max(HISTORY_MAX_LIMIT).default(HISTORY_PAGE_SIZE),
 });

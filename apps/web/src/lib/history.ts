@@ -11,12 +11,14 @@ export interface HistoryFilters {
   /** `YYYY-MM-DD` from a date input, in the browser's local time. */
   from: string;
   to: string;
+  /** Part of the file name, any case. */
+  q?: string;
 }
 
 export const NO_FILTERS: HistoryFilters = { printerId: '', userId: '', outcome: '', from: '', to: '' };
 
 export const hasFilters = (f: HistoryFilters, ignorePrinter = false): boolean =>
-  Boolean((!ignorePrinter && f.printerId) || f.userId || f.outcome || f.from || f.to);
+  Boolean((!ignorePrinter && f.printerId) || f.userId || f.outcome || f.from || f.to || f.q?.trim());
 
 export const OUTCOME_LABEL: Record<EndedStatus, string> = {
   finished: 'Finished',
@@ -24,6 +26,9 @@ export const OUTCOME_LABEL: Record<EndedStatus, string> = {
   cancelled: 'Cancelled',
   start_failed: 'Didn’t start',
 };
+
+/** The tone of each outcome's dot, as `.state-*` styles it. */
+export const OUTCOME_TONE: Record<EndedStatus, 'ok' | 'fault' | 'mute'> = { finished: 'ok', failed: 'fault', cancelled: 'mute', start_failed: 'mute' };
 
 export const historyKeys = { all: ['history'] as const };
 
@@ -34,8 +39,9 @@ const dayStart = (day: string): number => {
 };
 
 /** The query string for a filter set. The server's `to` is exclusive, so the chosen day counts whole. */
-export function historyQuery(f: HistoryFilters, cursor?: string): string {
+export function historyQuery(f: HistoryFilters, cursor?: string, limit?: number): string {
   const p = new URLSearchParams();
+  if (f.q?.trim()) p.set('q', f.q.trim());
   if (f.printerId) p.set('printerId', f.printerId);
   if (f.userId) p.set('userId', f.userId);
   if (f.outcome) p.set('outcome', f.outcome);
@@ -46,6 +52,7 @@ export function historyQuery(f: HistoryFilters, cursor?: string): string {
     p.set('to', String(d.getTime()));
   }
   if (cursor) p.set('cursor', cursor);
+  if (limit !== undefined) p.set('limit', String(limit));
   const s = p.toString();
   return s ? `?${s}` : '';
 }

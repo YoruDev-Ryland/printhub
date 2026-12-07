@@ -157,6 +157,81 @@ describe('GET /api/history', () => {
     expect((await get<HistoryPage>(bob, '/api/history?userId=none')).entries).toEqual([]);
   });
 
+  it('finds prints by a case-insensitive part of the file name', async () => {
+    const { bob } = await boot();
+    const p = printer('A', { bob: 'viewer' });
+    job(p, { id: 'benchy', fileName: '3DBenchy.gcode.3mf', endedAt: 3000 });
+    job(p, { id: 'bench', fileName: 'Garden bench leg.3mf', endedAt: 2000 });
+    job(p, { id: 'cube', fileName: 'cube.gcode', endedAt: 1000 });
+    const ids = async (q: string) => (await get<HistoryPage>(bob, `/api/history?q=${encodeURIComponent(q)}`)).entries.map((e) => e.id);
+    expect(await ids('BENCH')).toEqual(['benchy', 'bench']);
+    expect(await ids('benchy')).toEqual(['benchy']);
+    expect(await ids('  cube  ')).toEqual(['cube']);
+    expect(await ids('nothing like it')).toEqual([]);
+    expect(await ids('   ')).toEqual(['benchy', 'bench', 'cube']);
+  });
+
+  it('matches % and _ in a search literally', async () => {
+    const { bob } = await boot();
+    const p = printer('A', { bob: 'viewer' });
+    job(p, { id: 'pct', fileName: '100% infill.3mf', endedAt: 4000 });
+    job(p, { id: 'plain', fileName: '100 infill.3mf', endedAt: 3000 });
+    job(p, { id: 'under', fileName: 'top_plate.3mf', endedAt: 2000 });
+    job(p, { id: 'other', fileName: 'topxplate.3mf', endedAt: 1000 });
+    job(p, { id: 'slash', fileName: 'a\\b.3mf', endedAt: 500 });
+    const ids = async (q: string) => (await get<HistoryPage>(bob, `/api/history?q=${encodeURIComponent(q)}`)).entries.map((e) => e.id);
+    expect(await ids('100%')).toEqual(['pct']);
+    expect(await ids('%')).toEqual(['pct']);
+    expect(await ids('p_p')).toEqual(['under']);
+    expect(await ids('top_')).toEqual(['under']);
+    expect(await ids('_')).toEqual(['under']);
+    expect(await ids('\\')).toEqual(['slash']);
+  });
+
+  it("a search never finds prints on printers you can't see", async () => {
+    const { bob } = await boot();
+    const mine = printer('Mine', { bob: 'viewer' });
+    const other = printer('Other', { carol: 'owner' });
+    job(mine, { id: 'mine', fileName: 'benchy.3mf' });
+    job(other, { id: 'theirs', fileName: 'benchy.3mf' });
+    expect((await get<HistoryPage>(bob, '/api/history?q=benchy')).entries.map((e) => e.id)).toEqual(['mine']);
+    expect((await get<HistoryPage>(bob, `/api/history?q=benchy&printerId=${other}`)).entries).toEqual([]);
+  });
+
+  it('combines a search with the other filters and pages through it', async () => {
+    const { bob } = await boot();
+    const a = printer('A', { bob: 'viewer' });
+    const b = printer('B', { bob: 'viewer' });
+    for (let i = 0; i < 7; i++) job(a, { id: `a${i}`, fileName: `Benchy ${i}.3mf`, endedAt: 10_000 + Math.floor(i / 2) });
+    job(a, { id: 'a-cube', fileName: 'cube.3mf', endedAt: 20_000 });
+    job(a, { id: 'a-fail', fileName: 'benchy-failed.3mf', status: 'failed', endedAt: 20_001 });
+    job(b, { id: 'b-benchy', fileName: 'benchy.3mf', endedAt: 20_002 });
+    const ids = async (q: string) => (await get<HistoryPage>(bob, `/api/history?${q}`)).entries.map((e) => e.id);
+    expect(await ids(`q=benchy&printerId=${b}`)).toEqual(['b-benchy']);
+    expect(await ids('q=benchy&outcome=failed')).toEqual(['a-fail']);
+    expect(await ids('q=benchy&from=20000&to=20002')).toEqual(['a-fail']);
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const page: HistoryPage = await get(bob, `/api/history?q=benchy&printerId=${a}&outcome=finished&limit=3${cursor ? `&cursor=${cursor}` : ''}`);
+      seen.push(...page.entries.map((e) => e.id));
+      cursor = page.nextCursor;
+      pages++;
+    } while (cursor);
+    expect(pages).toBe(3);
+    expect(seen).toEqual(['a6', 'a5', 'a4', 'a3', 'a2', 'a1', 'a0']);
+  });
+
+  it('rejects a search over 100 characters', async () => {
+    const { bob } = await boot();
+    expect((await app.inject({ method: 'GET', url: `/api/history?q=${'x'.repeat(100)}`, headers: { cookie: bob } })).statusCode).toBe(200);
+    const res = await app.inject({ method: 'GET', url: `/api/history?q=${'x'.repeat(101)}`, headers: { cookie: bob } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe('Use at most 100 characters in a search');
+  });
+
   it('describes an entry: printer, duration, filaments, canAssign', async () => {
     const { bob, alice } = await boot();
     const p = printer('A', { alice: 'owner', bob: 'operator' });

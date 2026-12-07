@@ -126,10 +126,18 @@
   color: var(--ink3);
   font-size: 13px;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
+  transition: box-shadow var(--dur) var(--ease);
+}
+.search:hover {
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.search:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--line2), var(--focus);
 }
 .search-icon {
   color: var(--ink4);
+  flex: none;
 }
 .search-text {
   flex: 1;
@@ -144,6 +152,128 @@ kbd {
   box-shadow: 0 0 0 1px var(--line2);
   color: var(--ink3);
   font: 11px/18px var(--font-mono);
+}
+
+/* the palette the search opens: a menu-like list under an input, high on the page */
+.search-dialog {
+  top: 12vh;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(520px, 76dvh);
+  padding: 0;
+  overflow: hidden;
+  transform: translateX(-50%);
+  font-size: 13px;
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 var(--s4);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+}
+.search-input::placeholder {
+  color: var(--ink4);
+}
+.search-input:focus-visible {
+  box-shadow: none;
+}
+.search-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s1);
+}
+.search-results:empty {
+  display: none;
+}
+.search-group + .search-group {
+  margin-top: var(--s1);
+}
+.search-option {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 32px;
+  padding: 5px var(--s2);
+  border-radius: var(--r-sm);
+  color: var(--ink2);
+  cursor: default;
+  user-select: none;
+}
+.search-option[aria-selected='true'] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+.search-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.search-option-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.search-option-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.search-option-sub .state {
+  font-size: 12px;
+}
+.search-option-end {
+  display: inline-flex;
+  color: var(--ink3);
+  font-size: 12px;
+  flex: none;
+}
+.search-close {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink3);
+  font-size: 13px;
+  cursor: pointer;
+  flex: none;
+}
+.search-close:hover kbd {
+  color: var(--ink2);
+}
+.search-close-cancel {
+  display: none;
+}
+/* loading, failures and no results: one quiet line under the list */
+.search-status {
+  padding: 6px var(--s3) var(--s2);
+  color: var(--ink3);
+}
+.search-status:empty {
+  display: none;
+}
+.search-status-alone {
+  padding: var(--s6) var(--s4);
+  text-align: center;
 }
 
 .avatar-btn {
@@ -237,8 +367,27 @@ kbd {
 }
 
 @media (max-width: 720px) {
-  .search {
+  .search-dialog {
+    top: var(--s2);
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  /* phones have no Esc key */
+  .search-close {
+    height: 32px;
+    padding: 0 var(--s1);
+    color: var(--ink2);
+    font-weight: 500;
+  }
+  .search-close-esc {
     display: none;
+  }
+  .search-close-cancel {
+    display: inline;
+  }
+  /* 16px keeps iOS from zooming in when the field takes focus */
+  .search-input {
+    font-size: 16px;
   }
   .page {
     padding: var(--s5) var(--s4) var(--s8);
