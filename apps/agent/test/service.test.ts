@@ -58,7 +58,7 @@ describe('systemd unit', () => {
   });
 
   it('gives the agent a state directory for print transfers (/var/lib/printhub-agent)', () => {
-    expect(lines).toContain('StateDirectory=printhub-agent printhub-agent/update');
+    expect(lines).toContain('StateDirectory=printhub-agent printhub-agent-update');
   });
 });
 
@@ -336,7 +336,7 @@ describe('install, uninstall and status always use the fixed per-OS config path'
       uninstall: async (purge) => void calls.uninstall.push(purge),
       state: async () => 'running',
       start: async () => {},
-      updateDir: '/var/lib/printhub-agent/update',
+      updateDir: '/var/lib/printhub-agent-update',
       startUpdate: async () => {},
       endUpdate: async () => {},
     };

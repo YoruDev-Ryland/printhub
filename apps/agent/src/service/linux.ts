@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { chown, lchown, rm, writeFile } from 'node:fs/promises';
+import { chown, rm, writeFile } from 'node:fs/promises';
 import { dirname, posix } from 'node:path';
 import {
   installFile,
@@ -20,10 +20,11 @@ export const LINUX_INSTALL_DIR = '/opt/printhub-agent';
 const LINUX_STATE_DIR = '/var/lib/printhub-agent';
 const UNIT_FILE = `/etc/systemd/system/${UNIT}`;
 /**
- * Where the agent stages an update (inside its StateDirectory, so the sandboxed service can write it). systemd
- * creates it (StateDirectory=), never root code by path: the agent owns its parent and could swap it for a link.
+ * Where the agent stages an update: a StateDirectory of its own (so the sandboxed service can write it), next to
+ * the agent's, not inside it. Its parent is root's /var/lib: the agent cannot swap the folder for a link that
+ * systemd or root would then follow.
  */
-export const LINUX_UPDATE_DIR = posix.join(LINUX_STATE_DIR, 'update');
+export const LINUX_UPDATE_DIR = '/var/lib/printhub-agent-update';
 export const UPDATE_PATH_UNIT = 'printhub-agent-update.path';
 export const UPDATE_SERVICE_UNIT = 'printhub-agent-update.service';
 
@@ -85,7 +86,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=${opts.configDir}
-StateDirectory=printhub-agent printhub-agent/update
+StateDirectory=printhub-agent printhub-agent-update
 
 [Install]
 WantedBy=multi-user.target
@@ -131,7 +132,7 @@ export function linuxService(run: Exec, configPath: string): ServiceManager {
       // The config dir belongs to the service account (it writes status.json there); the config is 600.
       await mkdirp(configDir);
       await chown(configDir, user.uid, user.gid);
-      await writeConfigFile(plan.configPath, plan, (tmp) => lchown(tmp, user.uid, user.gid));
+      await writeConfigFile(plan.configPath, plan, undefined, user);
       await writeFile(UNIT_FILE, systemdUnit({ installDir: LINUX_INSTALL_DIR, configDir, displayName: plan.displayName }), { mode: 0o644 });
       const units = updateUnits(LINUX_INSTALL_DIR);
       await writeFile(`/etc/systemd/system/${UPDATE_PATH_UNIT}`, units.path, { mode: 0o644 });
@@ -166,6 +167,7 @@ export function linuxService(run: Exec, configPath: string): ServiceManager {
       if (purge) {
         await rm(configDir, { recursive: true, force: true });
         await rm(LINUX_STATE_DIR, { recursive: true, force: true });
+        await rm(LINUX_UPDATE_DIR, { recursive: true, force: true });
         await run('userdel', [SERVICE_USER]);
       }
     },

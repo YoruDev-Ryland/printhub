@@ -35,11 +35,6 @@ jobs:
           - macos-15-intel # macos x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    permissions:
-      contents: read
-      # build provenance for the release files (sign-release.mjs signs only attested zips)
-      id-token: write
-      attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -108,13 +103,6 @@ jobs:
           npm -w @printhub/agent run build:exe -- --build-version 90.0.0 --test-release-key "$pub" --dist "$RUNNER_TEMP/update-base"
           npm -w @printhub/agent run build:exe -- --build-version 90.0.1 --test-release-key "$pub" --dist "$RUNNER_TEMP/update-next"
           node apps/agent/build/update-smoke.mjs --base "$RUNNER_TEMP/update-base" --next "$RUNNER_TEMP/update-next" --key "$key.pem"
-      - name: Build provenance of the release files
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: |
-            apps/agent/dist/printhub-agent-*.zip
-            apps/agent/dist/printhub-agent-*-setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: agent-${{ matrix.os }}
@@ -123,9 +111,31 @@ jobs:
             apps/agent/dist/printhub-agent-*-setup.exe
           if-no-files-found: error
 
-  release:
+  # Build provenance of the release files (sign-release.mjs signs only attested zips), in a job of its own so only
+  # tag runs ever hold these permissions.
+  attest:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: agent-*
+          merge-multiple: true
+          path: zips
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            zips/*.zip
+            zips/*-setup.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: attest
     runs-on: ubuntu-latest
     permissions:
       contents: write

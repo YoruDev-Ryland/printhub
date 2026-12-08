@@ -37,8 +37,11 @@ try {
   }));
 
   // Built by this repository's agent workflow from this tag, or not signed.
+  // The same commit whose version.ts is read below.
+  const commit = execFileSync('git', ['rev-parse', `${tag}^{commit}`], { encoding: 'utf8' }).trim();
   for (const z of zips) {
-    gh('attestation', 'verify', join(dir, z.name), '--repo', repo, '--signer-workflow', `${repo}/.github/workflows/agent.yml`, '--source-ref', `refs/tags/${tag}`);
+    gh('attestation', 'verify', join(dir, z.name), '--repo', repo, '--signer-workflow', `${repo}/.github/workflows/agent.yml`,
+      '--source-ref', `refs/tags/${tag}`, '--source-digest', commit, '--deny-self-hosted-runners');
   }
   const source = execFileSync('git', ['show', `${tag}:apps/agent/src/version.ts`], { encoding: 'utf8' });
   const version = /'(\d+\.\d+\.\d+)'/.exec(source)?.[1];

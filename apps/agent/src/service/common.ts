@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { chmod, copyFile, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, open, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 /** What every OS's service manager offers `install`, `uninstall` and `status`. */
@@ -134,12 +134,19 @@ export async function writeConfigFile(
   file: string,
   cfg: { hubUrl: string; agentKey: string; displayName?: string },
   secure?: (path: string) => Promise<void>,
+  /** Linux: the service account, given the file through its open handle (never by a path it could swap). */
+  owner?: { uid: number; gid: number },
 ): Promise<void> {
   await mkdirp(dirname(file));
   const tmp = `${file}.new`;
   await rm(tmp, { force: true });
-  await writeFile(tmp, '', { mode: 0o600, flag: 'wx' });
-  await secure?.(tmp);
-  await writeFile(tmp, configJson(cfg));
+  const fh = await open(tmp, 'wx', 0o600);
+  try {
+    if (owner) await fh.chown(owner.uid, owner.gid);
+    await secure?.(tmp);
+    await fh.writeFile(configJson(cfg));
+  } finally {
+    await fh.close();
+  }
   await rename(tmp, file);
 }

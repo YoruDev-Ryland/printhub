@@ -311,8 +311,8 @@ describe('apply-update', () => {
 describe('the per-OS hand-off', () => {
   it('Linux: a root path unit runs the installed executable when the agent creates ready', () => {
     const u = updateUnits('/opt/printhub-agent');
-    expect(u.path).toContain('PathModified=/var/lib/printhub-agent/update/ready\n');
-    expect(u.service).toContain('ExecStart=/opt/printhub-agent/printhub-agent apply-update --dir /var/lib/printhub-agent/update\n');
+    expect(u.path).toContain('PathModified=/var/lib/printhub-agent-update/ready\n');
+    expect(u.service).toContain('ExecStart=/opt/printhub-agent/printhub-agent apply-update --dir /var/lib/printhub-agent-update\n');
     expect(u.service).not.toContain('User=');
   });
 

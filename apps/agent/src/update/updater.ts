@@ -185,8 +185,10 @@ export async function takeUpdateResult(resultFile: string, dir: string): Promise
       const j = JSON.parse(await readFile(resultFile, 'utf8')) as Partial<UpdateResult>;
       const seen = await readFile(join(dir, STAGED.seen), 'utf8').catch(() => '');
       if (typeof j.version === 'string' && typeof j.ok === 'boolean' && typeof j.at === 'string' && seen.trim() !== j.at) {
-        result = { version: j.version.slice(0, 32), ok: j.ok, ...(typeof j.error === 'string' ? { error: j.error.slice(0, 500) } : {}) };
+        // Remembered first: a result that cannot be marked as reported is not reported (else it would be every time).
+        await mkdir(dir, { recursive: true });
         await writeFile(join(dir, STAGED.seen), `${j.at}\n`);
+        result = { version: j.version.slice(0, 32), ok: j.ok, ...(typeof j.error === 'string' ? { error: j.error.slice(0, 500) } : {}) };
       }
     }
   } catch {

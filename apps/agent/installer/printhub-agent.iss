@@ -159,9 +159,13 @@ begin
   { --no-prompt: install must never wait for an answer on this hidden console. }
   Args := 'install --no-prompt';
   if (ConnPage.Values[0] <> '') and ValidHub(ConnPage.Values[0]) then
-    Args := Args + ' --hub "' + ConnPage.Values[0] + '"';
+    Args := Args + ' --hub "' + ConnPage.Values[0] + '"'
+  else if ConnPage.Values[0] <> '' then
+    Log('Ignoring /HUB: it must start with http:// or https:// and hold no spaces, quotes or % ^ & | < > !');
   if (ExpandConstant('{param:NAME|}') <> '') and CmdSafe(ExpandConstant('{param:NAME|}')) then
-    Args := Args + ' --name "' + ExpandConstant('{param:NAME|}') + '"';
+    Args := Args + ' --name "' + ExpandConstant('{param:NAME|}') + '"'
+  else if ExpandConstant('{param:NAME|}') <> '' then
+    Log('Ignoring /NAME: it holds characters cmd.exe would act on (" % ^ & | < > !)');
   { The key goes to install through the environment, never on a command line. Unattended, it is already there. }
   if ConnPage.Values[1] <> '' then
     SetEnvironmentVariable('PRINTHUB_AGENT_KEY', ConnPage.Values[1]);
