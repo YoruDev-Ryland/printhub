@@ -13,14 +13,21 @@ export const win = process.platform === 'win32';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Runs a command (with sudo on Linux/macOS when `root`), returns stdout; throws on failure unless `allowFail`. */
-export function sh(cmd, args, { root: asRoot = false, allowFail = false, env } = {}) {
+export function sh(cmd, args, { root: asRoot = false, allowFail = false, env, timeoutMs, detached = false } = {}) {
   const [c, a] = asRoot && !win ? ['sudo', [cmd, ...args]] : [cmd, args];
   try {
-    return execFileSync(c, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...(env ? { env } : {}) });
+    // detached: no pipes at all, for programs (a setup) whose children may keep an inherited handle open
+    return execFileSync(c, a, {
+      encoding: 'utf8',
+      stdio: detached ? 'ignore' : ['ignore', 'pipe', 'inherit'],
+      ...(timeoutMs ? { timeout: timeoutMs } : {}),
+      ...(env ? { env } : {}),
+    }) ?? '';
   } catch (err) {
     if (allowFail) return err.stdout ?? '';
     // not err itself: its message repeats the command line, which can hold the agent key
-    throw new Error(`${cmd} ${args[0] ?? ''} failed (exit ${err.status ?? err.code})`);
+    const why = err.code === 'ETIMEDOUT' ? `timed out after ${timeoutMs / 1000} s` : `exit ${err.status ?? err.code}`;
+    throw new Error(`${cmd} ${args[0] ?? ''} failed (${why})`);
   }
 }
 

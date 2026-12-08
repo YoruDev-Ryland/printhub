@@ -87,8 +87,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Setup smoke test (install, update in place, uninstall)
         if: runner.os == 'Windows'
+        timeout-minutes: 20
         run: node apps/agent/build/installer-smoke.mjs apps/agent/dist/printhub-agent-windows-x64-setup.exe
       - name: Update smoke test (two throwaway builds trusting a throwaway key)
+        timeout-minutes: 20
         shell: bash
         run: |
           key="$RUNNER_TEMP/update-test-key"

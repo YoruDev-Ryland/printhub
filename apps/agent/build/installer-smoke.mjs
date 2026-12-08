@@ -13,6 +13,7 @@ if (!setup) throw new Error('usage: installer-smoke.mjs <setup.exe>');
 const installDir = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Printhub Agent');
 const config = join(process.env.ProgramData ?? 'C:\\ProgramData', 'Printhub Agent', 'agent.json');
 const quiet = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'];
+const runSetup = (exe, args, opts = {}) => sh(exe, args, { detached: true, timeoutMs: 5 * 60_000, ...opts });
 
 const hub = await startHub(18083);
 let installed = false;
@@ -21,15 +22,15 @@ try {
   const connected = async () => (await hub.agent(agent.id))?.connected === true;
 
   // The key goes in through the environment, as the setup documents: never as an argument.
-  sh(setup, [...quiet, `/HUB=${hub.url}`, '/LOG=setup-1.log'], { env: { ...process.env, PRINTHUB_AGENT_KEY: key } });
+  runSetup(setup, [...quiet, `/HUB=${hub.url}`, '/LOG=setup-1.log'], { env: { ...process.env, PRINTHUB_AGENT_KEY: key } });
   installed = true;
   console.log(`setup: connected after ${await waitFor('the agent to connect', 60_000, connected)} ms`);
 
-  sh(setup, [...quiet, '/LOG=setup-2.log']);
+  runSetup(setup, [...quiet, '/LOG=setup-2.log']);
   await waitFor('the hub to see the agent drop during the update', 30_000, async () => !(await connected())).catch(() => {});
   console.log(`setup again (keeping the config): connected after ${await waitFor('the agent to reconnect', 60_000, connected)} ms`);
 
-  sh(join(installDir, 'unins000.exe'), [...quiet]);
+  runSetup(join(installDir, 'unins000.exe'), [...quiet]);
   installed = false;
   await waitFor('the uninstaller to finish', 60_000, async () => !existsSync(join(installDir, 'printhub-agent.exe')));
   const state = sh('sc.exe', ['query', 'PrinthubAgent'], { allowFail: true });
@@ -39,9 +40,10 @@ try {
 } catch (err) {
   console.error(`SETUP SMOKE TEST FAILED: ${err instanceof Error ? err.message : String(err)}`);
   dumpLogs();
-  for (const f of ['setup-1.log', 'setup-2.log']) if (existsSync(f)) console.error(sh('powershell', ['-Command', `Get-Content -Tail 40 ${f}`], { allowFail: true }));
+  for (const f of ['setup-1.log', 'setup-2.log']) if (existsSync(f)) console.error(sh('powershell', ['-Command', `Get-Content -Tail 60 ${f}`], { allowFail: true }));
+  console.error(sh('powershell', ['-Command', "Get-Process | Where-Object { $_.Name -match 'setup|printhub|unins|cmd' } | Format-Table Id,Name,StartTime -AutoSize | Out-String"], { allowFail: true }));
   process.exitCode = 1;
 } finally {
-  if (installed && existsSync(join(installDir, 'unins000.exe'))) sh(join(installDir, 'unins000.exe'), [...quiet], { allowFail: true });
+  if (installed && existsSync(join(installDir, 'unins000.exe'))) runSetup(join(installDir, 'unins000.exe'), [...quiet], { allowFail: true });
   await hub.stop();
 }
