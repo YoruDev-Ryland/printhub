@@ -30,6 +30,14 @@ describe('mergeReport', () => {
     expect(units(h2c).find((u) => u.id === '1')!.tray[2]!.remain).toBe(77);
   });
 
+  it('a hotend with a different serial at the same position replaces the old entry; the same serial merges', () => {
+    const base = { device: { nozzle: { exist: 1, info: [{ id: 0, sn: 'OLD', p_t: 9000, fila_id: 'GFG00', diameter: 0.4 }] } } };
+    const swapped = mergeReport(base, { device: { nozzle: { info: [{ id: 0, sn: 'NEW', diameter: 0.6 }] } } });
+    expect((swapped.device as { nozzle: { info: unknown[] } }).nozzle.info).toEqual([{ id: 0, sn: 'NEW', diameter: 0.6 }]);
+    const same = mergeReport(base, { device: { nozzle: { info: [{ id: 0, sn: 'OLD', p_t: 9060 }] } } });
+    expect((same.device as { nozzle: { info: unknown[] } }).nozzle.info).toEqual([{ id: 0, sn: 'OLD', p_t: 9060, fila_id: 'GFG00', diameter: 0.4 }]);
+  });
+
   it('appends an element with a new id', () => {
     const merged = mergeReport(h2c, { ams: { ams: [{ id: '2', tray: [] }] } });
     expect(units(merged).map((u) => u.id)).toEqual(['0', '1', '2']);

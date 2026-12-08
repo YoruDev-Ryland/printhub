@@ -32,7 +32,7 @@ export function FilamentOverview({ printers }: { printers: Row[] }) {
             return (
               <tbody key={p.id}>
                 <tr className="fil-printer">
-                  <th scope="colgroup" colSpan={4}>
+                  <th scope="rowgroup" colSpan={4}>
                     {p.name}
                   </th>
                 </tr>
@@ -42,9 +42,9 @@ export function FilamentOverview({ printers }: { printers: Row[] }) {
                     const empty = slot.material === null;
                     return (
                       <tr key={slot.id} className={empty ? 'fil-empty' : undefined}>
-                        <td>
+                        <th scope="row">
                           {g.name} · {slotLabel(slot, i)}
-                        </td>
+                        </th>
                         <td>
                           <span className="fil-what">
                             <i

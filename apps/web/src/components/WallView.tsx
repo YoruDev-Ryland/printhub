@@ -68,9 +68,9 @@ function Tile({ printer }: { printer: Row }) {
       aria-label={printer.name}
     >
       <div className="wall-head">
-        <h3 className="wall-name">
+        <h2 className="wall-name">
           <Link to={`/printers/${encodeURIComponent(printer.id)}`}>{printer.name}</Link>
-        </h3>
+        </h2>
         <StateBadge snapshot={snap} />
       </div>
       <Status printer={printer} />
@@ -106,8 +106,9 @@ export function WallView({ printers }: { printers: Row[] }) {
   }, []);
 
   const toggle = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void ref.current?.requestFullscreen();
+    // Refused (a permissions policy, an iframe): the button just does nothing.
+    const done = document.fullscreenElement ? document.exitFullscreen() : ref.current?.requestFullscreen();
+    done?.catch(() => {});
   };
 
   return (

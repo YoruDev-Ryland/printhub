@@ -1,11 +1,21 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { hotendTypeLabel, type Hotend, type HotendView, type Tool } from '@printhub/shared';
 import { endpoints } from './api';
 import { queryKeys } from './session';
 
-/** Recorded hotends, refreshed every minute while the page is open. */
-export function useHotends(printerId: string) {
-  return useQuery({ queryKey: queryKeys.hotends(printerId), queryFn: () => endpoints.hotends(printerId), refetchInterval: 60_000 });
+/**
+ * Recorded hotends, refreshed every minute while the page is open, and at once when the printer reports a hotend
+ * the list doesn't have yet. Only asked for printers that can report them.
+ */
+export function useHotends(printerId: string, enabled: boolean, liveSerials: string[]) {
+  const query = useQuery({ queryKey: queryKeys.hotends(printerId), queryFn: () => endpoints.hotends(printerId), refetchInterval: 60_000, enabled });
+  const missing = query.data ? liveSerials.filter((s) => !query.data.some((h) => h.serial === s)).join() : '';
+  const { refetch } = query;
+  useEffect(() => {
+    if (missing) void refetch();
+  }, [missing, refetch]);
+  return query;
 }
 
 /** "123.4 h", "45 min", or "—" when the printer doesn't report a runtime. */
@@ -21,17 +31,32 @@ export function hotendTitle(h: Pick<Hotend, 'diameterMm' | 'typeCode'>): string 
   return [h.diameterMm !== null ? `${h.diameterMm} mm` : null, type].filter(Boolean).join(' · ') || 'Hotend';
 }
 
+export type HotendPlace = { kind: 'offline' | 'gone' | 'rack' } | { kind: 'mounted'; label: string };
+
 /**
  * Where the hotend is: on a nozzle, in the rack, or not reported right now. The live report wins over the
  * recorded one; `live` is null while the printer is offline.
  */
-export function hotendWhere(h: HotendView, live: Hotend[] | null, tools: Tool[]): string {
-  if (live === null) return 'Printer offline';
+export function hotendPlace(h: HotendView, live: Hotend[] | null, tools: Tool[]): HotendPlace {
+  if (live === null) return { kind: 'offline' };
   const now = live.find((x) => x.serial === h.serial);
-  if (!now) return 'Not in the printer';
-  if (now.mountedOn === null) return 'In the rack';
+  if (!now) return { kind: 'gone' };
+  if (now.mountedOn === null) return { kind: 'rack' };
   const tool = tools.find((t) => t.index === now.mountedOn);
-  return tools.length > 1 && tool ? `On the ${tool.label.toLowerCase()} nozzle` : 'On the nozzle';
+  return { kind: 'mounted', label: tools.length > 1 && tool ? `On the ${tool.label.toLowerCase()} nozzle` : 'On the nozzle' };
+}
+
+export function placeText(p: HotendPlace): string {
+  switch (p.kind) {
+    case 'offline':
+      return 'Printer offline';
+    case 'gone':
+      return 'Not in the printer';
+    case 'rack':
+      return 'In the rack';
+    case 'mounted':
+      return p.label;
+  }
 }
 
 /** The live hotend's figures over the recorded ones, so the runtime ticks along between refreshes. */

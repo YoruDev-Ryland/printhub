@@ -1,7 +1,7 @@
 import type { HotendSample, HotendView } from '@printhub/shared';
 import { FormError } from '../../components/Field';
 import { endedAgo } from '../../lib/history';
-import { formatRuntime, hotendTitle, hotendWhere, useHotends, withLive } from '../../lib/hotends';
+import { formatRuntime, hotendPlace, hotendTitle, placeText, useHotends, withLive, type HotendPlace } from '../../lib/hotends';
 import { usePrinter } from '../PrinterDetail';
 
 /** Runtime over time as a small line; the figure beside it says the same in words. */
@@ -9,8 +9,9 @@ function RuntimeLine({ history }: { history: HotendSample[] }) {
   if (history.length < 2) return <span className="hot-spark hot-spark-empty">Collecting history…</span>;
   const t0 = history[0]!.at;
   const span = Math.max(1, history.at(-1)!.at - t0);
-  const lo = history[0]!.runtimeS;
-  const range = Math.max(1, Math.max(...history.map((s) => s.runtimeS)) - lo);
+  const values = history.map((s) => s.runtimeS);
+  const lo = Math.min(...values);
+  const range = Math.max(1, Math.max(...values) - lo);
   const points = history.map((s) => `${(((s.at - t0) / span) * 100).toFixed(2)},${(30 - ((s.runtimeS - lo) / range) * 28).toFixed(2)}`).join(' ');
   return (
     <svg className="hot-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
@@ -19,7 +20,7 @@ function RuntimeLine({ history }: { history: HotendSample[] }) {
   );
 }
 
-function HotendRow({ hotend, where }: { hotend: HotendView; where: string }) {
+function HotendRow({ hotend, place }: { hotend: HotendView; place: HotendPlace }) {
   return (
     <li className="hot-row">
       <i
@@ -30,10 +31,10 @@ function HotendRow({ hotend, where }: { hotend: HotendView; where: string }) {
       <div className="hot-main">
         <span className="hot-name">{hotendTitle(hotend)}</span>
         <span className="hot-sub">
-          <span>{where}</span>
+          <span>{placeText(place)}</span>
           <span className="mono">{hotend.serial}</span>
           {hotend.filamentId && <span>Last filament {hotend.filamentId}</span>}
-          {where === 'Not in the printer' || where === 'Printer offline' ? <span>Seen {endedAgo(hotend.lastSeenAt)}</span> : null}
+          {place.kind === 'gone' || place.kind === 'offline' ? <span>Seen {endedAgo(hotend.lastSeenAt)}</span> : null}
         </span>
       </div>
       <RuntimeLine history={hotend.history} />
@@ -51,8 +52,8 @@ function HotendRow({ hotend, where }: { hotend: HotendView; where: string }) {
  */
 export function HotendsPanel() {
   const { printer, snapshot } = usePrinter();
-  const hotends = useHotends(printer.id);
   const live = snapshot && snapshot.state !== 'offline' ? snapshot.hotends : null;
+  const hotends = useHotends(printer.id, printer.driver === 'bambu' || (live?.length ?? 0) > 0, live?.map((h) => h.serial) ?? []);
   const tools = snapshot?.tools ?? [];
 
   if (hotends.isPending) return null;
@@ -78,7 +79,7 @@ export function HotendsPanel() {
       </p>
       <ul className="hot-list">
         {rows.map((h) => (
-          <HotendRow key={h.serial} hotend={h} where={hotendWhere(h, live, tools)} />
+          <HotendRow key={h.serial} hotend={h} place={hotendPlace(h, live, tools)} />
         ))}
       </ul>
       {raw.length > 0 && (

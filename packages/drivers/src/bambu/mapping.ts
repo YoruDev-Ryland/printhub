@@ -1,4 +1,4 @@
-import { AUTH_ERROR_CODE, type Fan, type FilamentSlot, type FilamentUnit, type Hotend, type JobProgress, type PrinterError, type PrinterSnapshot, type Temp, type Tool } from '@printhub/shared';
+import { AUTH_ERROR_CODE, MAX_FILAMENT_UNITS, MAX_HOTENDS, type Fan, type FilamentSlot, type FilamentUnit, type Hotend, type JobProgress, type PrinterError, type PrinterSnapshot, type Temp, type Tool } from '@printhub/shared';
 import { offlineSnapshot } from '../driver.js';
 import { formatHms, formatPrintError, hmsLookup } from './hms.js';
 import { activeExtruder, decodePackedTemp, extruderCount, type BambuModel, type BambuPrint } from './report.js';
@@ -76,7 +76,7 @@ function buildSlots(print: BambuPrint): FilamentSlot[] {
       material: empty ? null : material,
       colorHex: !empty && color !== null && /^[0-9a-f]{6}/i.test(color) ? `#${color.slice(0, 6).toLowerCase()}` : null,
       remainingPct: !empty && remain !== null && remain >= 0 ? clamp(remain, 0, 100) : null,
-      brand: empty ? null : str(t.tray_sub_brands)?.trim() || null,
+      brand: empty ? null : str(t.tray_sub_brands)?.trim().slice(0, 64) || null,
     };
   };
   for (const unit of arr(obj(print.ams).ams)) {
@@ -132,7 +132,7 @@ function buildUnits(print: BambuPrint): FilamentUnit[] {
       humidityLevel: level === null || !Number.isInteger(level) ? null : 6 - level,
       tempC: temp === null ? null : round1(temp),
     }];
-  });
+  }).slice(0, MAX_FILAMENT_UNITS);
 }
 
 /** Nozzle positions below this id are tools; from it up, hotend rack positions. */
@@ -171,7 +171,7 @@ function buildHotends(print: BambuPrint): Hotend[] {
     const seen = bySerial.get(serial);
     if (!seen || (seen.mountedOn === null && hotend.mountedOn !== null)) bySerial.set(serial, hotend);
   }
-  return [...bySerial.values()];
+  return [...bySerial.values()].slice(0, MAX_HOTENDS);
 }
 
 /** `snow` = (ams << 8) | slot; 0xFFFF = nothing loaded; ams 254/255 = the external spool. */

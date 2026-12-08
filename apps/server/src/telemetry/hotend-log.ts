@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNotNull, lte, min, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, min, sql } from 'drizzle-orm';
 import { HOTEND_HISTORY_POINTS, type Hotend, type HotendView, type PrinterSnapshot } from '@printhub/shared';
 import type { EventBus } from '../bus/event-bus.js';
 import type { Db } from '../db/client.js';
@@ -6,23 +6,25 @@ import { hotendSamples } from '../db/schema.js';
 
 /** A new row once the runtime has moved on this far (6 minutes of printing). */
 const RUNTIME_STEP_S = 360;
-/** A new row at least this often while the hotend is reported, so "last seen" stays roughly current. */
-const HEARTBEAT_MS = 60 * 60 * 1000;
-/** Rows kept per hotend; older ones are dropped. */
+/** How often an unchanged hotend's "last seen" is written. */
+const SEEN_EVERY_MS = 60 * 60 * 1000;
+/** Rows kept per hotend: its first one and the newest. */
 const MAX_ROWS_PER_HOTEND = 5000;
 /** Serial numbers a printer may accumulate; further new ones are ignored. */
 const MAX_HOTENDS_PER_PRINTER = 64;
 const PRUNE_EVERY = 100;
 
 type Row = typeof hotendSamples.$inferSelect;
-type Last = Pick<Row, 'at' | 'runtimeS' | 'mountedOn' | 'typeCode' | 'diameterMm' | 'filamentId' | 'colorHex'>;
+type Last = Pick<Row, 'id' | 'seenAt' | 'runtimeS' | 'mountedOn' | 'typeCode' | 'diameterMm' | 'filamentId' | 'colorHex'>;
 
 /**
  * Records the hotends printers report (by serial number) so each one's runtime survives being moved, the printer
- * going offline and restarts. Fed from snapshot events.
+ * going offline and restarts. Fed from snapshot events, which can arrive several times a second: the latest row
+ * per hotend and each printer's set of serials are kept in memory, so an unchanged report costs no query.
  */
 export class HotendLog {
   private readonly last = new Map<string, Last>();
+  private readonly serials = new Map<string, Set<string>>();
   private readonly inserts = new Map<string, number>();
   private readonly unsubscribe: () => void;
 
@@ -33,9 +35,7 @@ export class HotendLog {
   ) {
     this.unsubscribe = bus.subscribe((e) => {
       if (e.type === 'snapshot') this.record(e.snapshot);
-      else if (e.type === 'printerRemoved') {
-        for (const key of [...this.last.keys()]) if (key.startsWith(`${e.printerId}\0`)) this.last.delete(key);
-      }
+      else if (e.type === 'printerRemoved') this.forget(e.printerId);
     });
   }
 
@@ -75,7 +75,7 @@ export class HotendLog {
         colorHex: r.colorHex,
         raw: parseRaw(r.rawJson),
         firstSeenAt: firstSeen.get(r.serial) ?? r.at,
-        lastSeenAt: r.at,
+        lastSeenAt: r.seenAt,
         history: this.history(printerId, r.serial),
       }))
       .sort((a, b) => (b.runtimeS ?? -1) - (a.runtimeS ?? -1) || a.serial.localeCompare(b.serial));
@@ -96,69 +96,94 @@ export class HotendLog {
   private record(s: PrinterSnapshot): void {
     if (s.state === 'offline' || s.hotends.length === 0) return;
     const t = this.now();
+    const known = this.serialsOf(s.printerId);
+    const done = new Set<string>();
     for (const h of s.hotends) {
+      if (done.has(h.serial)) continue;
+      done.add(h.serial);
       const key = `${s.printerId}\0${h.serial}`;
-      const prev = this.last.get(key) ?? this.load(s.printerId, h.serial);
-      if (prev === null && this.hotendCount(s.printerId) >= MAX_HOTENDS_PER_PRINTER) continue;
-      if (prev !== null && !changed(prev, h, t)) continue;
-      const row: Last = {
+      let prev: Last | null = null;
+      if (known.has(h.serial)) {
+        prev = this.last.get(key) ?? this.load(s.printerId, h.serial);
+        if (prev) this.last.set(key, prev);
+      } else if (known.size >= MAX_HOTENDS_PER_PRINTER) {
+        continue;
+      }
+      if (prev !== null && !changed(prev, h)) {
+        if (t - prev.seenAt >= SEEN_EVERY_MS) {
+          this.db.update(hotendSamples).set({ seenAt: t }).where(eq(hotendSamples.id, prev.id)).run();
+          prev.seenAt = t;
+        }
+        continue;
+      }
+      const values = {
+        printerId: s.printerId,
+        serial: h.serial,
         at: t,
+        seenAt: t,
         runtimeS: h.runtimeS,
         mountedOn: h.mountedOn,
         typeCode: h.typeCode,
         diameterMm: h.diameterMm,
         filamentId: h.filamentId,
         colorHex: h.colorHex,
+        rawJson: JSON.stringify(h.raw),
       };
-      this.db
-        .insert(hotendSamples)
-        .values({ ...row, printerId: s.printerId, serial: h.serial, rawJson: JSON.stringify(h.raw) })
-        .run();
-      this.last.set(key, row);
+      const { id } = this.db.insert(hotendSamples).values(values).returning({ id: hotendSamples.id }).get();
+      known.add(h.serial);
+      this.last.set(key, { ...values, id });
       const n = (this.inserts.get(key) ?? 0) + 1;
       this.inserts.set(key, n % PRUNE_EVERY);
       if (n >= PRUNE_EVERY) this.prune(s.printerId, h.serial);
     }
   }
 
-  private load(printerId: string, serial: string): Last | null {
-    const r = this.db
-      .select()
-      .from(hotendSamples)
-      .where(and(eq(hotendSamples.printerId, printerId), eq(hotendSamples.serial, serial)))
-      .orderBy(desc(hotendSamples.id))
-      .limit(1)
-      .get();
-    return r ?? null;
+  private serialsOf(printerId: string): Set<string> {
+    let set = this.serials.get(printerId);
+    if (!set) {
+      const rows = this.db.selectDistinct({ serial: hotendSamples.serial }).from(hotendSamples).where(eq(hotendSamples.printerId, printerId)).all();
+      this.serials.set(printerId, (set = new Set(rows.map((r) => r.serial))));
+    }
+    return set;
   }
 
-  private hotendCount(printerId: string): number {
+  private forget(printerId: string): void {
+    this.serials.delete(printerId);
+    for (const map of [this.last, this.inserts]) {
+      for (const key of [...map.keys()]) if (key.startsWith(`${printerId}\0`)) map.delete(key);
+    }
+  }
+
+  private load(printerId: string, serial: string): Last | null {
     return (
       this.db
-        .select({ n: sql<number>`COUNT(DISTINCT ${hotendSamples.serial})` })
+        .select()
         .from(hotendSamples)
-        .where(eq(hotendSamples.printerId, printerId))
-        .get()?.n ?? 0
+        .where(and(eq(hotendSamples.printerId, printerId), eq(hotendSamples.serial, serial)))
+        .orderBy(desc(hotendSamples.id))
+        .limit(1)
+        .get() ?? null
     );
   }
 
+  /** Drops the oldest rows past the limit, keeping the very first so "first seen" stays put. */
   private prune(printerId: string, serial: string): void {
     const where = and(eq(hotendSamples.printerId, printerId), eq(hotendSamples.serial, serial));
     const total = this.db.select({ n: count() }).from(hotendSamples).where(where).get()?.n ?? 0;
     if (total <= MAX_ROWS_PER_HOTEND) return;
-    const cutoff = this.db
-      .select({ id: hotendSamples.id })
-      .from(hotendSamples)
-      .where(where)
-      .orderBy(asc(hotendSamples.id))
-      .limit(1)
-      .offset(total - MAX_ROWS_PER_HOTEND - 1)
-      .get();
-    if (cutoff) this.db.delete(hotendSamples).where(and(where, lte(hotendSamples.id, cutoff.id))).run();
+    const ids = (offset: number) =>
+      this.db.select({ id: hotendSamples.id }).from(hotendSamples).where(where).orderBy(asc(hotendSamples.id)).limit(1).offset(offset).get()?.id;
+    const first = ids(0);
+    const cutoff = ids(total - MAX_ROWS_PER_HOTEND);
+    if (first === undefined || cutoff === undefined) return;
+    this.db
+      .delete(hotendSamples)
+      .where(and(where, sql`${hotendSamples.id} > ${first}`, sql`${hotendSamples.id} <= ${cutoff}`))
+      .run();
   }
 }
 
-function changed(prev: Last, h: Hotend, t: number): boolean {
+function changed(prev: Last, h: Hotend): boolean {
   if (
     prev.mountedOn !== h.mountedOn ||
     prev.typeCode !== h.typeCode ||
@@ -168,10 +193,8 @@ function changed(prev: Last, h: Hotend, t: number): boolean {
   ) {
     return true;
   }
-  if (h.runtimeS !== null) {
-    if (prev.runtimeS === null || h.runtimeS < prev.runtimeS || h.runtimeS - prev.runtimeS >= RUNTIME_STEP_S) return true;
-  }
-  return t - prev.at >= HEARTBEAT_MS;
+  if (h.runtimeS === null) return false;
+  return prev.runtimeS === null || h.runtimeS < prev.runtimeS || h.runtimeS - prev.runtimeS >= RUNTIME_STEP_S;
 }
 
 function parseRaw(json: string): Hotend['raw'] {

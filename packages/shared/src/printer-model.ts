@@ -26,11 +26,15 @@ export const FilamentSlotSchema = z.object({
   colorHex: z.string().regex(/^#[0-9a-f]{6}$/i).nullable(),
   remainingPct: z.number().min(0).max(100).nullable(),
   /** e.g. "PLA Matte"; null when unknown. */
-  brand: z.string().nullable().default(null), // absent from agents older than the filament brand
+  brand: z.string().max(64).nullable().default(null), // absent from agents older than the filament brand
   feedsTool: z.number().int().min(0).nullable(),
   active: z.boolean(),
 });
 export type FilamentSlot = z.infer<typeof FilamentSlotSchema>;
+
+/** More than any printer has: AMS units per printer, and hotends it reports at once (nozzles plus a rack). */
+export const MAX_FILAMENT_UNITS = 16;
+export const MAX_HOTENDS = 32;
 
 /** One AMS unit's own readings, keyed like its slots' `source.unit`. */
 export const FilamentUnitSchema = z.object({
@@ -124,8 +128,8 @@ export const PrinterSnapshotSchema = z
     bedClear: z.boolean(),
     tools: z.array(ToolSchema),
     slots: z.array(FilamentSlotSchema),
-    filamentUnits: z.array(FilamentUnitSchema).default([]), // absent from agents older than unit readings
-    hotends: z.array(HotendSchema).default([]), // absent from agents older than hotend tracking
+    filamentUnits: z.array(FilamentUnitSchema).max(MAX_FILAMENT_UNITS).default([]), // absent from agents older than unit readings
+    hotends: z.array(HotendSchema).max(MAX_HOTENDS).default([]), // absent from agents older than hotend tracking
     bed: TempSchema.nullable(),
     chamber: TempSchema.nullable(),
     job: JobProgressSchema.nullable(),

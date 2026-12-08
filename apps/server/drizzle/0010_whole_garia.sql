@@ -3,6 +3,7 @@ CREATE TABLE `hotend_samples` (
 	`printer_id` text NOT NULL,
 	`serial` text NOT NULL,
 	`at` integer NOT NULL,
+	`seen_at` integer NOT NULL,
 	`runtime_s` integer,
 	`mounted_on` integer,
 	`type_code` text,

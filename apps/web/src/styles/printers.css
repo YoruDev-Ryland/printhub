@@ -822,8 +822,9 @@
 .fil-t tbody:last-child tr:last-child td {
   border-bottom: 0;
 }
-.fil-t td:first-child {
+.fil-t tbody th[scope='row'] {
   color: var(--ink2);
+  font-weight: 400;
 }
 .fil-what {
   display: inline-flex;
@@ -898,7 +899,8 @@
   box-shadow: inset 0 0 0 1.5px var(--fault);
 }
 .wall-quiet {
-  opacity: 0.7;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line2);
 }
 .wall-head {
   display: flex;

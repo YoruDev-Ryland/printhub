@@ -266,7 +266,8 @@ export const maintenanceTasks = sqliteTable(
 
 /**
  * A hotend's state as the printer reported it, keyed by its serial number: one row when it is first seen and
- * whenever its runtime moves on enough or it changes place, type or filament. The latest row is its current state.
+ * whenever its runtime moves on enough or it changes place, type or filament. The latest row is its current state;
+ * its `seen_at` says when the printer last reported it.
  */
 export const hotendSamples = sqliteTable(
   'hotend_samples',
@@ -277,6 +278,8 @@ export const hotendSamples = sqliteTable(
       .references(() => printers.id, { onDelete: 'cascade' }),
     serial: text('serial').notNull(),
     at: integer('at').notNull(),
+    /** The last time the printer reported the hotend unchanged since this row. */
+    seenAt: integer('seen_at').notNull(),
     runtimeS: integer('runtime_s'),
     mountedOn: integer('mounted_on'),
     typeCode: text('type_code'),

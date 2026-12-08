@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { count, eq } from 'drizzle-orm';
 import { offlineSnapshot } from '@printhub/drivers';
 import type { Hotend, PrinterSnapshot } from '@printhub/shared';
@@ -39,7 +39,7 @@ describe('HotendLog', () => {
     }]);
   });
 
-  it('adds a row only when runtime moves on 6 minutes, the hotend changes, or an hour passes', () => {
+  it('adds a row only when runtime moves on 6 minutes or the hotend changes; otherwise notes when it was seen, hourly', () => {
     feed([hotend('A', { runtimeS: 1000 })]);
     now += 1000;
     feed([hotend('A', { runtimeS: 1359 })]);
@@ -50,11 +50,16 @@ describe('HotendLog', () => {
     expect(rows()).toBe(3);
     feed([hotend('A', { runtimeS: 1360, mountedOn: 1, raw: { tm: 1, wear: 2, stat: 3 } })]);
     expect(rows()).toBe(3);
-    now += HOUR;
+    const seen = now;
+    now += HOUR - 1;
     feed([hotend('A', { runtimeS: 1360, mountedOn: 1 })]);
-    expect(rows()).toBe(4);
+    expect(log.views(P)[0]?.lastSeenAt).toBe(seen);
+    now += 1;
+    feed([hotend('A', { runtimeS: 1360, mountedOn: 1 })]);
+    expect(rows()).toBe(3);
+    expect(log.views(P)[0]?.lastSeenAt).toBe(now);
     feed([hotend('A', { runtimeS: 10, mountedOn: 1 })]); // counter reset
-    expect(rows()).toBe(5);
+    expect(rows()).toBe(4);
   });
 
   it('ignores offline snapshots and keeps state across a restart', () => {
@@ -63,7 +68,14 @@ describe('HotendLog', () => {
     feed([hotend('A', { runtimeS: 1000 })]);
     log.close();
     log = new HotendLog(db, bus, () => now);
-    feed([hotend('A', { runtimeS: 1100 })]);
+    const load = vi.spyOn(log as unknown as { load: () => unknown }, 'load');
+    for (let i = 0; i < 20; i++) feed([hotend('A', { runtimeS: 1100 })]);
+    expect(rows()).toBe(1);
+    expect(load).toHaveBeenCalledTimes(1); // read once after the restart, then from memory
+  });
+
+  it('counts a serial once per snapshot', () => {
+    feed([hotend('A', { runtimeS: 1000 }), hotend('A', { runtimeS: 5000, mountedOn: 1 })]);
     expect(rows()).toBe(1);
   });
 
@@ -76,9 +88,14 @@ describe('HotendLog', () => {
     expect(v.find((h) => h.serial === 'C')?.history).toEqual([]);
   });
 
-  it('caps the serial numbers a printer can add', () => {
-    feed(Array.from({ length: 70 }, (_, i) => hotend(`S${i}`)));
+  it('caps the serial numbers a printer can add, without a query per refused serial', () => {
+    feed(Array.from({ length: 32 }, (_, i) => hotend(`S${i}`)));
+    feed(Array.from({ length: 32 }, (_, i) => hotend(`T${i}`)));
     expect(rows()).toBe(64);
+    const load = vi.spyOn(log as unknown as { load: () => unknown }, 'load');
+    for (let i = 0; i < 10; i++) feed(Array.from({ length: 32 }, (_, j) => hotend(`U${i}-${j}`)));
+    expect(rows()).toBe(64);
+    expect(load).not.toHaveBeenCalled();
   });
 
   it('keeps hotends per printer and forgets them with the printer', () => {
@@ -92,12 +109,15 @@ describe('HotendLog', () => {
     expect(log.views('p2')).toEqual([]);
   });
 
-  it('keeps at most 5000 rows per hotend', () => {
+  it('keeps at most 5000 rows per hotend, always including its first', () => {
+    const first = now;
     for (let i = 0; i < 5100; i++) {
       now += HOUR;
-      feed([hotend('A', { runtimeS: 1000 })]);
+      feed([hotend('A', { runtimeS: 1000 + i * 400 })]);
     }
-    expect(rows()).toBeLessThanOrEqual(5000);
-    expect(log.views(P)[0]?.history).toHaveLength(120);
+    expect(rows()).toBe(5000);
+    const v = log.views(P)[0]!;
+    expect(v.firstSeenAt).toBe(first + HOUR);
+    expect(v.history).toHaveLength(120);
   });
 });

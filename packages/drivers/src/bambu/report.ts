@@ -5,6 +5,9 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const hasId = (v: unknown): v is Obj & { id: unknown } => isObj(v) && 'id' in v;
 
+const replacedPart = (prev: Obj, next: Obj): boolean =>
+  typeof prev.sn === 'string' && typeof next.sn === 'string' && prev.sn !== next.sn;
+
 function mergeValue(prev: unknown, delta: unknown): unknown {
   if (isObj(prev) && isObj(delta)) return mergeObjects(prev, delta);
   if (
@@ -17,7 +20,8 @@ function mergeValue(prev: unknown, delta: unknown): unknown {
     const out: unknown[] = prev.slice();
     for (const el of delta) {
       const i = out.findIndex((p) => (p as Obj).id === el.id);
-      if (i >= 0) out[i] = mergeValue(out[i], el);
+      // A different serial number at the same id is a different part (a swapped hotend): nothing carries over.
+      if (i >= 0) out[i] = replacedPart(out[i] as Obj, el) ? el : mergeValue(out[i], el);
       else out.push(el);
     }
     return out;
