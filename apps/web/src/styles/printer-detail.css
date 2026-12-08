@@ -840,6 +840,15 @@ span.pd-camera {
 .pd-slot span {
   display: block;
 }
+.pd-slotgrp-env {
+  font-weight: 400;
+}
+.pd-slot .pd-slot-brand {
+  overflow: hidden;
+  color: var(--ink2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .pd-slot .pd-slot-feeds {
   color: var(--ink2);
 }

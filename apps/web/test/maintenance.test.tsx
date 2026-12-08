@@ -111,6 +111,7 @@ describe('Printer Maintenance tab', () => {
   const tab = (role: Role, tasks: MaintenanceTaskView[], extra: ApiMock = {}) =>
     open('/printers/v1/maintenance', [summary('v1', 'Voron', role)], {
       'GET /api/printers/v1/maintenance': () => list(tasks),
+      'GET /api/printers/v1/hotends': () => ({ status: 200, body: [] }),
       ...extra,
     });
 

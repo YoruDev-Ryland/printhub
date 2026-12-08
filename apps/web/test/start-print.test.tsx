@@ -11,8 +11,8 @@ afterEach(() => vi.unstubAllGlobals());
 const benchy = fileSummary('f1', 'benchy.gcode.3mf');
 
 const SLOTS: PrinterSnapshot['slots'] = [
-  { id: 'ams0-0', source: { kind: 'ams', unit: 0 }, material: 'PLA', colorHex: '#d62828', remainingPct: 70, feedsTool: 0, active: false },
-  { id: 'ams0-1', source: { kind: 'ams', unit: 0 }, material: 'PETG', colorHex: '#f5f5f5', remainingPct: 40, feedsTool: 0, active: false },
+  { id: 'ams0-0', source: { kind: 'ams', unit: 0 }, material: 'PLA', colorHex: '#d62828', remainingPct: 70, brand: null, feedsTool: 0, active: false },
+  { id: 'ams0-1', source: { kind: 'ams', unit: 0 }, material: 'PETG', colorHex: '#f5f5f5', remainingPct: 40, brand: null, feedsTool: 0, active: false },
 ];
 
 const bambu = (id: string, name: string, role: PrinterSummary['grant']['role'] = 'owner'): PrinterSummary => ({
@@ -176,7 +176,7 @@ describe('Start print dialog', () => {
   it('Moonraker mapping is read-only', async () => {
     const voron: PrinterSummary = { ...summary('v', 'Voron'), driver: 'moonraker' };
     const snap = ready('v', {
-      slots: [{ id: 'tool0', source: { kind: 'toolhead', unit: 0 }, material: 'PLA', colorHex: null, remainingPct: null, feedsTool: 0, active: true }],
+      slots: [{ id: 'tool0', source: { kind: 'toolhead', unit: 0 }, material: 'PLA', colorHex: null, remainingPct: null, brand: null, feedsTool: 0, active: true }],
     });
     const { dialog } = await openDialog({
       printers: [voron],

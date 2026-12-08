@@ -200,4 +200,69 @@ describe('toSnapshot', () => {
     expect(s.speedFactorPct).toBe(SPEED_LEVELS[3]);
     expect(snap('P2S', {}, { cooling_fan_speed: '7' }).fans[0]?.pct).toBe(47);
   });
+
+  it('filament brand from tray_sub_brands; empty or missing → null', () => {
+    const s = snap('H2C');
+    expect(s.slots.find((x) => x.id === 'ams1-0')?.brand).toBe('PLA Matte');
+    expect(s.slots.find((x) => x.id === 'ams1-2')?.brand).toBeNull();
+    expect(s.slots.find((x) => x.id === 'ams0-0')?.brand).toBeNull();
+  });
+
+  it('AMS units: humidity in percent, level turned round so 1 is dry, temperature', () => {
+    expect(snap('H2C').filamentUnits).toEqual([
+      { unit: 0, humidityPct: 29, humidityLevel: 5, tempC: 44 },
+      { unit: 1, humidityPct: 16, humidityLevel: 1, tempC: 38.4 },
+    ]);
+  });
+
+  it('AMS units: out-of-range or missing readings → null', () => {
+    const ams = { ams: [{ id: '0', humidity: '9', humidity_raw: '0', temp: 'x', tray: [] }, { id: '1', tray: [] }] };
+    expect(snap('P2S', {}, { ams }).filamentUnits).toEqual([
+      { unit: 0, humidityPct: null, humidityLevel: null, tempC: null },
+      { unit: 1, humidityPct: null, humidityLevel: null, tempC: null },
+    ]);
+  });
+
+  const hotend = (id: number, sn: string, extra: Record<string, unknown> = {}) => ({
+    id, sn, type: 'HS01', diameter: 0.4, fila_id: '', color_m: '00000000', tm: 350, wear: 0, stat: 0, ...extra,
+  });
+  const withNozzles = (exist: number, info: unknown[]) => ({ device: { ...(load('h2c').device as object), nozzle: { exist, info } } });
+
+  it('hotends: mounted ones by tool index, rack ones parked, runtime from p_t, colour from color_m', () => {
+    const s = snap('H2C', {}, withNozzles((1 << 0) | (1 << 16) | (1 << 17), [
+      hotend(0, 'HA0001', { p_t: 7200, fila_id: 'GFG00', color_m: '688197FF' }),
+      hotend(16, 'HA0002', { type: 'HS00', diameter: 0.2, p_t: '90' }),
+      hotend(17, 'HA0003'),
+    ]));
+    expect(s.hotends).toEqual([
+      { serial: 'HA0001', mountedOn: 0, typeCode: 'HS01', diameterMm: 0.4, runtimeS: 7200, filamentId: 'GFG00', colorHex: '#688197', raw: { tm: 350, wear: 0, stat: 0 } },
+      { serial: 'HA0002', mountedOn: null, typeCode: 'HS00', diameterMm: 0.2, runtimeS: 90, filamentId: null, colorHex: null, raw: { tm: 350, wear: 0, stat: 0 } },
+      { serial: 'HA0003', mountedOn: null, typeCode: 'HS01', diameterMm: 0.4, runtimeS: null, filamentId: null, colorHex: null, raw: { tm: 350, wear: 0, stat: 0 } },
+    ]);
+  });
+
+  it('hotends: positions not in the exist mask, empty or N/A serials are left out', () => {
+    const s = snap('H2C', {}, withNozzles((1 << 0) | (1 << 1), [
+      hotend(0, 'HA0001'),
+      hotend(1, 'N/A'),
+      hotend(20, 'HA0009'), // stale: its rack position is empty now
+      hotend(16, ''),
+    ]));
+    expect(s.hotends.map((h) => h.serial)).toEqual(['HA0001']);
+  });
+
+  it('hotends: the same serial in two places (a stale rack entry) counts once, as mounted', () => {
+    const s = snap('H2C', {}, withNozzles((1 << 1) | (1 << 20), [hotend(20, 'HA0005', { p_t: 100 }), hotend(1, 'HA0005', { p_t: 120 })]));
+    expect(s.hotends).toEqual([expect.objectContaining({ serial: 'HA0005', mountedOn: 1, runtimeS: 120 })]);
+  });
+
+  it('hotends: no exist mask → every entry with a serial; no nozzle block → none', () => {
+    expect(snap('H2C', {}, { device: { nozzle: { info: [hotend(0, 'HA0001'), hotend(16, 'HA0002')] } } }).hotends).toHaveLength(2);
+    expect(snap('H2C', {}, { device: {} }).hotends).toEqual([]);
+  });
+
+  it('hotends: the fixtures (P2S single hotend, H2C rack) map and validate', () => {
+    expect(snap('P2S').hotends).toEqual([expect.objectContaining({ mountedOn: 0, diameterMm: 0.4, typeCode: 'HS01' })]);
+    expect(snap('H2C').hotends.length).toBeGreaterThan(0);
+  });
 });

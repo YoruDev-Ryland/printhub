@@ -100,6 +100,8 @@ export function offlineSnapshot(printerId: string, readOnlyReason: string | null
     bedClear: false,
     tools: [],
     slots: [],
+    filamentUnits: [],
+    hotends: [],
     bed: null,
     chamber: null,
     job: null,

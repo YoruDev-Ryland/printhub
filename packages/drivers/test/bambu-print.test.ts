@@ -26,6 +26,7 @@ const slot = (id: string, kind: 'ams' | 'external', unit: number): FilamentSlot 
   source: { kind, unit },
   material: 'PLA',
   colorHex: '#ffffff',
+  brand: null,
   remainingPct: null,
   feedsTool: kind === 'external' ? unit : null,
   active: false,

@@ -139,7 +139,7 @@ export function Overview() {
         {snapshot && can(printer.grant, 'control') && (
           <ControlsPanel printer={printer} snapshot={snapshot} />
         )}
-        {snapshot && <SlotsPanel slots={snapshot.slots} tools={snapshot.tools} />}
+        {snapshot && <SlotsPanel slots={snapshot.slots} tools={snapshot.tools} units={snapshot.filamentUnits} />}
         <UpNext printerId={printer.id} />
         <MaintenancePanel printerId={printer.id} />
         {can(printer.grant, 'manage') && <PeoplePanel printerId={printer.id} />}

@@ -86,6 +86,20 @@ describe('GET /api/printers/:id/temps', () => {
   });
 });
 
+describe('GET /api/printers/:id/hotends', () => {
+  it('404 without a grant, recorded hotends with view', async () => {
+    const { admin, adminId } = await boot();
+    const bob = await addUser(admin, 'bob');
+    const id = await mkPrinter(admin, [adminId]);
+    const hotend = { serial: 'HA0001', mountedOn: 0, typeCode: 'HS01', diameterMm: 0.4, runtimeS: 3600, filamentId: null, colorHex: null, raw: { tm: null, wear: null, stat: null } };
+    app.bus.publish({ type: 'snapshot', snapshot: { ...offlineSnapshot(id), state: 'idle', hotends: [hotend] } });
+    expect((await get(bob.cookie, `/api/printers/${id}/hotends`)).statusCode).toBe(404);
+    const ok = await get(admin, `/api/printers/${id}/hotends`);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual([expect.objectContaining({ serial: 'HA0001', runtimeS: 3600, mountedOn: 0 })]);
+  });
+});
+
 describe('GET /api/printers/:id/config', () => {
   it('returns config and secret names only; manage required', async () => {
     const { admin, adminId } = await boot();

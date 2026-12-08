@@ -236,6 +236,7 @@ describe('Bambu printer detail', () => {
       id,
       source: { kind, unit },
       material: 'PLA',
+      brand: null,
       colorHex: '#d62828',
       remainingPct: 50,
       feedsTool,

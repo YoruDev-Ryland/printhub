@@ -4,6 +4,7 @@ import { DropdownMenu, ToggleGroup } from 'radix-ui';
 import { can, type PrinterSnapshot, type PrinterSummary } from '@printhub/shared';
 import { EmptyState, PageHead } from '../components/EmptyState';
 import { FormError } from '../components/Field';
+import { FilamentOverview } from '../components/FilamentOverview';
 import { FilamentSwatches } from '../components/FilamentSwatches';
 import { KeyIcon, MoreIcon, StopIcon } from '../components/Icons';
 import { LayerBar } from '../components/LayerBar';
@@ -13,6 +14,7 @@ import { BedConfirm } from '../components/BedConfirm';
 import { CameraView } from '../components/CameraView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LiveBanner } from '../components/LiveBanner';
+import { WallView } from '../components/WallView';
 import { endpoints } from '../lib/api';
 import { BUSY_LABEL, usePrinterCommand } from '../lib/commands';
 import {
@@ -36,18 +38,21 @@ type FleetPrinter = PrinterSummary & { snapshot: PrinterSnapshot | null };
 
 /* ---------- list / cards ---------- */
 
-type FleetView = 'list' | 'cards';
+type FleetView = 'list' | 'cards' | 'wall';
+const VIEWS: readonly FleetView[] = ['list', 'cards', 'wall'];
+const isView = (v: unknown): v is FleetView => VIEWS.includes(v as FleetView);
 const VIEW_KEY = 'printhub.fleetView';
 
 function readView(): FleetView {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'cards' ? 'cards' : 'list';
+    const v = localStorage.getItem(VIEW_KEY);
+    return isView(v) ? v : 'list';
   } catch {
     return 'list';
   }
 }
 
-/** List or cards, remembered per browser. */
+/** List, cards or wall, remembered per browser. */
 function useFleetView(): [FleetView, (v: FleetView) => void] {
   const [view, setView] = useState<FleetView>(readView);
   const set = (v: FleetView) => {
@@ -69,7 +74,7 @@ function ViewToggle({ view, onChange }: { view: FleetView; onChange: (v: FleetVi
       aria-label="Show printers as"
       value={view}
       onValueChange={(v) => {
-        if (v === 'list' || v === 'cards') onChange(v);
+        if (isView(v)) onChange(v);
       }}
     >
       <ToggleGroup.Item value="cards" className="seg-item">
@@ -77,6 +82,9 @@ function ViewToggle({ view, onChange }: { view: FleetView; onChange: (v: FleetVi
       </ToggleGroup.Item>
       <ToggleGroup.Item value="list" className="seg-item">
         List
+      </ToggleGroup.Item>
+      <ToggleGroup.Item value="wall" className="seg-item">
+        Wall
       </ToggleGroup.Item>
     </ToggleGroup.Root>
   );
@@ -581,6 +589,16 @@ export function Printers() {
     );
   }
 
+  if (view === 'wall') {
+    return (
+      <>
+        {banner}
+        <Headline printers={printers} controls={<ViewToggle view={view} onChange={setView} />} />
+        <WallView printers={printers} />
+      </>
+    );
+  }
+
   const attention = printers.flatMap((p) => {
     const a = attentionOf(p.snapshot);
     return a ? [{ printer: p, attention: a }] : [];
@@ -614,6 +632,7 @@ export function Printers() {
           )}
         </section>
       )}
+      <FilamentOverview printers={printers} />
     </>
   );
 }

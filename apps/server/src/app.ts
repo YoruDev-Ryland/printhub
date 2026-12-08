@@ -23,6 +23,7 @@ import { DriverManager, type RemoteDriverFactory } from './core/driver-manager.j
 import { AgentHub } from './agents/hub.js';
 import { RemotePrinter } from './agents/remote-printer.js';
 import { TempHistory } from './telemetry/temp-history.js';
+import { HotendLog } from './telemetry/hotend-log.js';
 import { agentRoutes } from './agents/routes.js';
 import { fileRoutes } from './files/routes.js';
 import { jobRoutes } from './jobs/routes.js';
@@ -146,6 +147,8 @@ export async function buildApp(deps: {
   app.decorate('agents', agents);
   const temps = new TempHistory(bus);
   app.decorate('temps', temps);
+  const hotends = new HotendLog(db, bus);
+  app.decorate('hotends', hotends);
   // Subscribes before any driver starts, and fails jobs a previous run left mid-send.
   const tracker = new JobTracker(db, bus, Date.now, {
     // A cancel requested before the print began reaches the printer once it is seen printing.
@@ -223,6 +226,7 @@ export async function buildApp(deps: {
     outbox.close();
     await drivers.stopAll();
     temps.close();
+    hotends.close();
     tracker.stop();
   });
 
@@ -312,6 +316,7 @@ declare module 'fastify' {
     drivers: DriverManager;
     agents: AgentHub;
     temps: TempHistory;
+    hotends: HotendLog;
     starts: PendingStarts;
     starter: JobStarter;
     queue: QueueDispatcher;

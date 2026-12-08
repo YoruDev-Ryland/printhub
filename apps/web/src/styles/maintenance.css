@@ -170,3 +170,137 @@
     text-align: left;
   }
 }
+
+/* ---------- hotends (printer Maintenance tab) ---------- */
+/* Rows like the task rows: the hotend's filament colour, what and where it is, its runtime line, and the hours. */
+.hot {
+  margin-top: var(--s8);
+}
+.hot-title {
+  margin-bottom: 4px;
+}
+.hot-lede {
+  max-width: 640px;
+  margin-bottom: var(--s3);
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.hot-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hot-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) minmax(120px, 200px) 96px;
+  align-items: center;
+  gap: var(--s4);
+  min-height: 64px;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+.hot-sw {
+  align-self: stretch;
+  border-radius: var(--r-xs);
+  box-shadow: inset 0 0 0 1px var(--swatch-edge);
+}
+.hot-sw-none {
+  background: repeating-linear-gradient(135deg, var(--raise2) 0 2px, transparent 2px 4px);
+}
+.hot-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.hot-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+.hot-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.hot-sub .mono {
+  color: var(--ink3);
+  font-size: 12px;
+}
+.hot-spark {
+  width: 100%;
+  height: 32px;
+}
+.hot-spark polyline {
+  stroke: var(--acc);
+  stroke-width: 1.5;
+}
+.hot-spark-empty {
+  display: flex;
+  align-items: center;
+  color: var(--ink3);
+  font-size: 12px;
+}
+.hot-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.hot-time b {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.hot-time span {
+  color: var(--ink3);
+  font-size: 11.5px;
+}
+.hot-raw {
+  margin-top: var(--s4);
+  font-size: 12.5px;
+}
+.hot-raw summary {
+  width: fit-content;
+  color: var(--ink2);
+  cursor: pointer;
+  border-radius: var(--r-xs);
+}
+.hot-raw summary:hover {
+  color: var(--ink);
+}
+.hot-raw[open] summary {
+  margin-bottom: var(--s2);
+}
+.hot-raw-t {
+  border-collapse: collapse;
+}
+.hot-raw-t th,
+.hot-raw-t td {
+  padding: 6px var(--s4) 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.hot-raw-t th {
+  color: var(--ink3);
+  font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .hot-row {
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+  }
+  .hot-spark,
+  .hot-spark-empty {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .hot-sw {
+    grid-row: 1 / span 2;
+  }
+}

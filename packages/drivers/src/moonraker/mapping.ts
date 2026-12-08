@@ -96,6 +96,7 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
     material: null,
     colorHex: null,
     remainingPct: null,
+    brand: null,
     feedsTool: t.index,
     active: t.active,
   }));
@@ -137,6 +138,8 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
     bedClear: v.bedClear,
     tools,
     slots,
+    filamentUnits: [],
+    hotends: [],
     bed: s.heater_bed ? temp(s.heater_bed) : null,
     chamber: chamberObj ? temp(chamberObj, v.chamberObject!.startsWith('heater_generic ')) : null,
     job: state === 'idle' ? null : job(v),

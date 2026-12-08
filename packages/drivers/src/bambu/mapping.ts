@@ -1,4 +1,4 @@
-import { AUTH_ERROR_CODE, type Fan, type FilamentSlot, type JobProgress, type PrinterError, type PrinterSnapshot, type Temp, type Tool } from '@printhub/shared';
+import { AUTH_ERROR_CODE, type Fan, type FilamentSlot, type FilamentUnit, type Hotend, type JobProgress, type PrinterError, type PrinterSnapshot, type Temp, type Tool } from '@printhub/shared';
 import { offlineSnapshot } from '../driver.js';
 import { formatHms, formatPrintError, hmsLookup } from './hms.js';
 import { activeExtruder, decodePackedTemp, extruderCount, type BambuModel, type BambuPrint } from './report.js';
@@ -76,6 +76,7 @@ function buildSlots(print: BambuPrint): FilamentSlot[] {
       material: empty ? null : material,
       colorHex: !empty && color !== null && /^[0-9a-f]{6}/i.test(color) ? `#${color.slice(0, 6).toLowerCase()}` : null,
       remainingPct: !empty && remain !== null && remain >= 0 ? clamp(remain, 0, 100) : null,
+      brand: empty ? null : str(t.tray_sub_brands)?.trim() || null,
     };
   };
   for (const unit of arr(obj(print.ams).ams)) {
@@ -105,6 +106,72 @@ function buildSlots(print: BambuPrint): FilamentSlot[] {
     slots.push({ id: `ext-${ext}`, source: { kind: 'external', unit: ext }, ...trayFields(t), feedsTool: ext, active: false });
   }
   return slots;
+}
+
+/** A number within [lo, hi], else null. */
+const inRange = (v: unknown, lo: number, hi: number): number | null => {
+  const n = numeric(v);
+  return n !== null && n >= lo && n <= hi ? n : null;
+};
+
+/**
+ * Each AMS unit's own readings. `humidity_raw` is percent; `humidity` is the printer's 1-5 index, where 1 is wet
+ * and 5 is dry, turned round here so 1 is dry.
+ */
+function buildUnits(print: BambuPrint): FilamentUnit[] {
+  return arr(obj(print.ams).ams).flatMap((unit) => {
+    const u = obj(unit);
+    const id = int(u.id);
+    if (id === null) return [];
+    const pct = inRange(u.humidity_raw, 1, 100);
+    const level = inRange(u.humidity, 1, 5);
+    const temp = inRange(u.temp, -20, 100);
+    return [{
+      unit: id,
+      humidityPct: pct === null ? null : Math.round(pct),
+      humidityLevel: level === null || !Number.isInteger(level) ? null : 6 - level,
+      tempC: temp === null ? null : round1(temp),
+    }];
+  });
+}
+
+/** Nozzle positions below this id are tools; from it up, hotend rack positions. */
+const RACK_FIRST_ID = 16;
+
+/**
+ * Hotends with a serial number, from `device.nozzle`. Reports are merged, so an entry can outlive its hotend;
+ * the `exist` bitmask (bit = position id) says which positions are occupied now. A hotend seen in two places
+ * counts once, as mounted.
+ */
+function buildHotends(print: BambuPrint): Hotend[] {
+  const nozzle = obj(obj(print.device).nozzle);
+  const exist = numeric(nozzle.exist);
+  const occupied = (id: number) => exist === null || (id < 53 && Math.floor(exist / 2 ** id) % 2 === 1);
+  const bySerial = new Map<string, Hotend>();
+  for (const entry of arr(nozzle.info)) {
+    const e = obj(entry);
+    const id = int(e.id);
+    const serial = str(e.sn)?.trim() ?? '';
+    if (id === null || !occupied(id) || serial === '' || serial === 'N/A' || serial.length > 64) continue;
+    const runtime = int(e.p_t);
+    const diameter = numeric(e.diameter);
+    const color = str(e.color_m);
+    const type = str(e.type)?.trim() || null;
+    const filament = str(e.fila_id)?.trim() || null;
+    const hotend: Hotend = {
+      serial,
+      mountedOn: id < RACK_FIRST_ID ? id : null,
+      typeCode: type && type.length <= 16 ? type : null,
+      diameterMm: diameter !== null && diameter > 0 ? diameter : null,
+      runtimeS: runtime,
+      filamentId: filament && filament.length <= 32 ? filament : null,
+      colorHex: color && /^[0-9a-f]{6}/i.test(color) && !/^0{8}$/.test(color) ? `#${color.slice(0, 6).toLowerCase()}` : null,
+      raw: { tm: numeric(e.tm), wear: numeric(e.wear), stat: numeric(e.stat) },
+    };
+    const seen = bySerial.get(serial);
+    if (!seen || (seen.mountedOn === null && hotend.mountedOn !== null)) bySerial.set(serial, hotend);
+  }
+  return [...bySerial.values()];
 }
 
 /** `snow` = (ams << 8) | slot; 0xFFFF = nothing loaded; ams 254/255 = the external spool. */
@@ -262,6 +329,8 @@ export function toSnapshot(printerId: string, v: BambuView): PrinterSnapshot {
     bedClear: v.bedClear,
     tools,
     slots,
+    filamentUnits: buildUnits(p),
+    hotends: buildHotends(p),
     bed,
     chamber,
     job: state === 'printing' || state === 'paused' ? job(p) : null,

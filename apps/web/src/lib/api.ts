@@ -1,4 +1,5 @@
 import type {
+  HotendView,
   AdminPrinterSummary,
   AgentSummary,
   ApproveBody,
@@ -140,6 +141,8 @@ export const endpoints = {
     }),
   /** Up to 30 minutes of temperatures, one sample per 5 s, oldest first. */
   temps: (printerId: string) => api<TempSample[]>(`/api/printers/${enc(printerId)}/temps`),
+  /** Every hotend the printer has reported, most used first, with its recorded runtime. */
+  hotends: (printerId: string) => api<HotendView[]>(`/api/printers/${enc(printerId)}/hotends`),
   access: (printerId: string) => api<PrinterAccessEntry[]>(`/api/printers/${enc(printerId)}/access`),
   setAccess: (printerId: string, userId: string, grant: { role: Role | null; estop: boolean }) =>
     api<null>(`/api/printers/${enc(printerId)}/access/${enc(userId)}`, { method: 'PUT', body: grant }),

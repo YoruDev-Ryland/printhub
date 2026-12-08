@@ -15,6 +15,8 @@ const snapshot = {
   bedClear: false,
   tools: [],
   slots: [],
+  filamentUnits: [],
+  hotends: [],
   bed: null,
   chamber: null,
   job: null,
@@ -61,6 +63,18 @@ describe('agent protocol', () => {
     const r = AgentToHubSchema.safeParse({ type: 'snapshot', snapshot: { ...snapshot, capabilities: m2caps } });
     expect(r.success).toBe(true);
     if (r.success && r.data.type === 'snapshot') expect(r.data.snapshot.capabilities.cameraHint).toBeNull();
+  });
+
+  it('accepts an agent from before filament brands, AMS readings and hotends', () => {
+    const { filamentUnits: _u, hotends: _h, ...older } = snapshot;
+    const slot = { id: 'ams0-0', source: { kind: 'ams', unit: 0 }, material: 'PLA', colorHex: '#ffffff', remainingPct: 50, feedsTool: null, active: false };
+    const r = AgentToHubSchema.safeParse({ type: 'snapshot', snapshot: { ...older, slots: [slot] } });
+    expect(r.success).toBe(true);
+    if (r.success && r.data.type === 'snapshot') {
+      expect(r.data.snapshot.filamentUnits).toEqual([]);
+      expect(r.data.snapshot.hotends).toEqual([]);
+      expect(r.data.snapshot.slots[0]?.brand).toBeNull();
+    }
   });
 
   it('accepts every hub → agent message', () => {

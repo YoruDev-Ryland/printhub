@@ -185,6 +185,7 @@ export class SimDriver implements PrinterDriver {
       material: s.material,
       colorHex: s.colorHex,
       remainingPct: round1(this.slotRemaining[i]!),
+      brand: null,
       feedsTool: s.feedsTool,
       active: p.jobTools.some((t) => p.toolSlotIds[t] === s.id) && activeSlot(s.feedsTool),
     }));
@@ -199,6 +200,8 @@ export class SimDriver implements PrinterDriver {
       bedClear: this.bedClear,
       tools,
       slots,
+      filamentUnits: [],
+      hotends: [],
       bed,
       chamber,
       job: this.jobActive

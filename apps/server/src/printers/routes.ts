@@ -9,6 +9,7 @@ import {
   type Permission,
   type PrinterAccessEntry,
   type PrinterConfigView,
+  type HotendView,
   type TempSample,
 } from '@printhub/shared';
 import { audit } from '../audit/log.js';
@@ -112,6 +113,11 @@ export async function printerRoutes(app: FastifyInstance): Promise<void> {
   app.get<IdParams>('/api/printers/:id/temps', async (req): Promise<TempSample[]> => {
     await requirePrinterPermission(req, req.params.id, 'view');
     return app.temps.samples(req.params.id);
+  });
+
+  app.get<IdParams>('/api/printers/:id/hotends', async (req): Promise<HotendView[]> => {
+    await requirePrinterPermission(req, req.params.id, 'view');
+    return app.hotends.views(req.params.id);
   });
 
   const agentView = (agentId: string | null): PrinterConfigView['agent'] => {

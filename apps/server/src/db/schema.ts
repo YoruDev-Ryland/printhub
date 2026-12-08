@@ -263,3 +263,28 @@ export const maintenanceTasks = sqliteTable(
   },
   (t) => [index('maintenance_tasks_printer').on(t.printerId)],
 );
+
+/**
+ * A hotend's state as the printer reported it, keyed by its serial number: one row when it is first seen and
+ * whenever its runtime moves on enough or it changes place, type or filament. The latest row is its current state.
+ */
+export const hotendSamples = sqliteTable(
+  'hotend_samples',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    printerId: text('printer_id')
+      .notNull()
+      .references(() => printers.id, { onDelete: 'cascade' }),
+    serial: text('serial').notNull(),
+    at: integer('at').notNull(),
+    runtimeS: integer('runtime_s'),
+    mountedOn: integer('mounted_on'),
+    typeCode: text('type_code'),
+    diameterMm: real('diameter_mm'),
+    filamentId: text('filament_id'),
+    colorHex: text('color_hex'),
+    /** The printer's undocumented `tm`, `wear` and `stat` values, as JSON. */
+    rawJson: text('raw_json').notNull(),
+  },
+  (t) => [index('hotend_samples_printer_serial').on(t.printerId, t.serial, t.id)],
+);

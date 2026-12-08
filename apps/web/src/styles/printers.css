@@ -781,3 +781,199 @@
   gap: var(--s2);
   margin-top: var(--s2);
 }
+
+/* ---------- filament table (below the printers, and on the wall) ---------- */
+/* One row per slot, grouped by printer; the AMS unit's readings sit on its first row. */
+.fil {
+  margin-top: var(--s8);
+}
+.fil-wrap {
+  overflow-x: auto;
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+.fil-t {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.fil-t th,
+.fil-t td {
+  padding: 8px var(--s4);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.fil-t thead th {
+  color: var(--ink3);
+  font-size: 12px;
+  font-weight: 500;
+}
+.fil-t .fil-n {
+  text-align: right;
+}
+.fil-printer th {
+  padding-top: var(--s4);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.fil-t tbody:last-child tr:last-child td {
+  border-bottom: 0;
+}
+.fil-t td:first-child {
+  color: var(--ink2);
+}
+.fil-what {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.fil-what i {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: var(--r-xs);
+  box-shadow: inset 0 0 0 1px var(--swatch-edge);
+}
+.fil-what i.fil-sw-none {
+  background: repeating-linear-gradient(135deg, var(--raise2) 0 2px, transparent 2px 4px);
+}
+.fil-brand {
+  color: var(--ink2);
+}
+.fil-use {
+  color: var(--acc);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+}
+.fil-empty td {
+  color: var(--ink3);
+}
+.fil-env {
+  color: var(--ink2);
+}
+
+/* ---------- wall view ---------- */
+/* No cameras: big progress and times for a screen across the room. Sizes are in em so full screen can scale them. */
+.wall {
+  font-size: 14px;
+}
+.wall-full {
+  overflow-y: auto;
+  padding: var(--s6);
+  background: var(--canvas);
+  font-size: clamp(14px, 1.05vw, 30px);
+}
+.wall-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+.wall-clock {
+  color: var(--ink2);
+  font-size: 1.15em;
+  font-weight: 500;
+}
+.wall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22em), 1fr));
+  gap: var(--s4);
+}
+.wall-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85em;
+  min-width: 0;
+  padding: 1.15em 1.3em;
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--lift);
+}
+.wall-attn {
+  box-shadow: inset 0 0 0 1.5px var(--fault);
+}
+.wall-quiet {
+  opacity: 0.7;
+}
+.wall-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.wall-name {
+  overflow: hidden;
+  font-size: 1.3em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wall-name a {
+  color: inherit;
+  text-decoration: none;
+}
+.wall-name a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wall-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2em 0.7em;
+  margin-bottom: 0.5em;
+}
+.wall-big strong {
+  font-size: 2.9em;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.wall-big span {
+  color: var(--ink2);
+  font-size: 1.05em;
+}
+.wall-big b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.wall-file {
+  overflow: hidden;
+  margin-top: 0.5em;
+  color: var(--ink2);
+  font-size: 0.9em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wall-line {
+  color: var(--ink2);
+  font-size: 1.05em;
+}
+.wall-line-attn {
+  color: var(--fault-ink);
+  font-weight: 500;
+}
+.wall-temps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.4em;
+  margin: 0;
+}
+.wall-temps dt {
+  color: var(--ink3);
+  font-size: 0.8em;
+}
+.wall-temps dd {
+  margin: 0;
+  font-size: 1.05em;
+  font-weight: 500;
+}
+.wall .fil-t {
+  font-size: 0.95em;
+}

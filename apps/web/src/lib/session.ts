@@ -9,6 +9,7 @@ export const queryKeys = {
   printers: ['printers'] as const,
   access: (printerId: string) => ['printers', printerId, 'access'] as const,
   temps: (printerId: string) => ['printers', printerId, 'temps'] as const,
+  hotends: (printerId: string) => ['printers', printerId, 'hotends'] as const,
   printerConfig: (printerId: string) => ['printers', printerId, 'config'] as const,
   adminPrinters: ['admin', 'printers'] as const,
   agents: ['admin', 'agents'] as const,

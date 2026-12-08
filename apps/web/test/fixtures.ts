@@ -26,9 +26,11 @@ export function snapshot(printerId: string, o: Overrides = {}): PrinterSnapshot 
     bedClear: true,
     tools: [{ index: 0, label: 'T0', nozzleDiameterMm: 0.4, temp: { current: 220, target: 220 }, active: true, slotId: 's0' }],
     slots: [
-      { id: 's0', source: { kind: 'ams', unit: 0 }, material: 'PLA', colorHex: '#d62828', remainingPct: 70, feedsTool: 0, active: true },
-      { id: 's1', source: { kind: 'ams', unit: 0 }, material: 'PETG', colorHex: '#f5f5f5', remainingPct: 40, feedsTool: 0, active: false },
+      { id: 's0', source: { kind: 'ams', unit: 0 }, material: 'PLA', colorHex: '#d62828', remainingPct: 70, brand: null, feedsTool: 0, active: true },
+      { id: 's1', source: { kind: 'ams', unit: 0 }, material: 'PETG', colorHex: '#f5f5f5', remainingPct: 40, brand: null, feedsTool: 0, active: false },
     ],
+    filamentUnits: [],
+    hotends: [],
     bed: { current: 60, target: 60 },
     chamber: null,
     job: job === null ? null : { ...defaultJob, ...job },

@@ -48,6 +48,7 @@ describe('moonraker mapping', () => {
       material: null,
       colorHex: null,
       remainingPct: null,
+      brand: null,
       feedsTool: 2,
       active: true,
     });
