@@ -22,6 +22,8 @@ const base = {
   fans: [{ id: 'part', label: 'Part', pct: 40 }],
   speedFactorPct: 100,
   light: true,
+  filamentUnits: [],
+  hotends: [],
   info: { firmware: 'v1', latencyMs: 12, model: null },
   updatedAt: '2026-12-04T10:00:00.000Z',
 };
@@ -35,7 +37,7 @@ function klipper4(): PrinterSnapshot {
     })),
     slots: [0, 1, 2, 3].map((i) => ({
       id: `tool-${i}`, source: { kind: 'toolhead' as const, unit: i }, material: 'PLA',
-      colorHex: '#ff9000', remainingPct: null, feedsTool: i, active: i === 0,
+      colorHex: '#ff9000', remainingPct: null, brand: null, feedsTool: i, active: i === 0,
     })),
   };
 }
@@ -44,7 +46,7 @@ function h2c(): PrinterSnapshot {
   const slots = [0, 1].flatMap((unit) =>
     [0, 1, 2, 3].map((n) => ({
       id: `ams-${unit}-${n}`, source: { kind: 'ams' as const, unit }, material: 'PETG',
-      colorHex: '#1A2B3C', remainingPct: 80, feedsTool: unit, active: unit === 0 && n === 0,
+      colorHex: '#1A2B3C', remainingPct: 80, brand: null, feedsTool: unit, active: unit === 0 && n === 0,
     })),
   );
   return {

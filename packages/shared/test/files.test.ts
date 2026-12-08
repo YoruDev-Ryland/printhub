@@ -5,6 +5,7 @@ const slot = (over: Partial<FilamentSlot> & Pick<FilamentSlot, 'id' | 'source'>)
   material: 'PLA',
   colorHex: '#ffffff',
   remainingPct: 50,
+  brand: null,
   feedsTool: null,
   active: false,
   ...over,

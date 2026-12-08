@@ -8,6 +8,7 @@ const slot = (feedsTool: number | null): FilamentSlot => ({
   material: 'PLA',
   colorHex: null,
   remainingPct: null,
+  brand: null,
   feedsTool,
   active: false,
 });
