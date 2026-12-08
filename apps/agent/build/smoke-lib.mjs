@@ -89,7 +89,8 @@ export async function startHub(port, env = {}) {
 /** Unzips a release zip into a fresh temp dir and returns the dir. */
 export function unpack(zipFile) {
   const dir = mkdtempSync(join(tmpdir(), 'printhub-agent-zip-'));
-  if (win) sh('tar', ['-xf', zipFile, '-C', dir]);
+  // Windows' own bsdtar: under Git Bash plain `tar` is GNU tar, which reads "D:\..." as a remote host
+  if (win) sh(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zipFile, '-C', dir]);
   else sh('unzip', ['-q', zipFile, '-d', dir]);
   return dir;
 }
