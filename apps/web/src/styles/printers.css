@@ -979,3 +979,16 @@
 .wall .fil-t {
   font-size: 0.95em;
 }
+
+/* A kept frame's age, until the fresh one arrives. */
+.cam-age {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: var(--scrim);
+  color: var(--on-scrim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

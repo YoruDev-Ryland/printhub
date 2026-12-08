@@ -204,6 +204,9 @@ export async function buildApp(deps: {
   maintenance.start();
   const cameras = new PrinterCameras(config.go2rtcUrl ? new Go2rtcClient(config.go2rtcUrl) : null, drivers);
   app.decorate('cameras', cameras);
+  const forgetFrames = bus.subscribe((e) => {
+    if (e.type === 'printerRemoved') cameras.forget(e.printerId);
+  });
   const renderer = new TimelapseRenderer({ db, dataDir: config.dataDir, ffmpeg: config.ffmpeg, log: app.log });
   // Subscribes after the tracker: a snapshot's job row is up to date, and a job's end is recorded, when capture sees it.
   const capture = new TimelapseCapture({ db, bus, cameras, renderer, dataDir: config.dataDir, log: app.log });
@@ -226,6 +229,7 @@ export async function buildApp(deps: {
     outbox.close();
     await drivers.stopAll();
     temps.close();
+    forgetFrames();
     hotends.close();
     tracker.stop();
   });

@@ -67,60 +67,116 @@ const withCameras = (s: PrinterSnapshot, cameras = CHAMBER): PrinterSnapshot => 
 
 /* ---------- CameraThumb ---------- */
 
+/** The hub's answer to `?latest=1`: a kept frame taken at `at`, or 503 when it has none and the camera is down. */
+function stubLatest(at: number | null) {
+  const fetch = vi.fn(async () =>
+    at === null
+      ? new Response(JSON.stringify({ error: 'Camera unavailable' }), { status: 503 })
+      : new Response(new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }), { status: 200, headers: { 'x-frame-at': String(at) } }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:kept', revokeObjectURL: vi.fn() }));
+  return fetch;
+}
+
+/** Lets the `?latest=1` request settle. */
+const settle = () => act(async () => {});
+const fresh = (c: HTMLElement) => c.querySelector<HTMLImageElement>('img[src*="?t="]');
+
 describe('CameraThumb', () => {
-  it('shows the camera’s latest frame from the hub', () => {
+  it('asks for the kept frame first; with none, loads a fresh one', async () => {
+    const fetch = stubLatest(null);
     const { container } = render(<CameraThumb printerId="p1" cameraId="chamber" />);
-    const img = container.querySelector('img')!;
-    expect(img.getAttribute('src')).toContain('/api/printers/p1/cameras/chamber/frame.jpeg');
-    expect(img.getAttribute('src')).toMatch(/\?t=\d+$/);
+    expect(fetch).toHaveBeenCalledWith('/api/printers/p1/cameras/chamber/frame.jpeg?latest=1', expect.anything());
+    await settle();
+    expect(fresh(container)!.getAttribute('src')).toMatch(/^\/api\/printers\/p1\/cameras\/chamber\/frame\.jpeg\?t=\d+$/);
+    fireEvent.load(fresh(container)!);
+    expect(fresh(container)).toBeVisible();
   });
 
-  it('refreshes every 10 s only while on screen', () => {
-    vi.useFakeTimers();
+  it('shows a kept frame at once, with its age, until the fresh one has loaded', async () => {
+    stubLatest(Date.now() - 5 * 60_000);
+    const { container } = render(<CameraThumb printerId="p1" cameraId="chamber" alt="H2C" />);
+    await settle();
+    expect(screen.getByRole('img', { name: 'H2C' })).toHaveAttribute('src', 'blob:kept');
+    expect(screen.getByText('5 min ago')).toBeInTheDocument();
+    expect(fresh(container)).not.toBeVisible();
+    fireEvent.load(fresh(container)!);
+    expect(screen.getByRole('img', { name: 'H2C' })).toBe(fresh(container));
+    expect(screen.queryByText('5 min ago')).not.toBeInTheDocument();
+  });
+
+  it('a kept frame from the last few seconds stands in for the first fresh one', async () => {
+    stubLatest(Date.now() - 2_000);
     const { container } = render(<CameraThumb printerId="p1" cameraId="chamber" />);
-    const img = () => container.querySelector('img')!;
-    const first = img().getAttribute('src');
+    await settle();
+    expect(container.querySelector('img')).toHaveAttribute('src', 'blob:kept');
+    expect(fresh(container)).toBeNull();
+    expect(container.querySelector('.cam-age')).toBeNull();
+  });
+
+  it('refreshes every 10 s only while on screen', async () => {
+    vi.useFakeTimers();
+    stubLatest(null);
+    const { container } = render(<CameraThumb printerId="p1" cameraId="chamber" />);
+    await settle();
+    const src = () => fresh(container)!.getAttribute('src');
+    const first = src();
 
     // not intersecting (the observer has not reported yet): no refresh
     act(() => vi.advanceTimersByTime(25_000));
-    expect(img().getAttribute('src')).toBe(first);
+    expect(src()).toBe(first);
 
     intersect(container.querySelector('.cam')!, true);
     act(() => vi.advanceTimersByTime(9_000));
-    expect(img().getAttribute('src')).toBe(first);
+    expect(src()).toBe(first);
     act(() => vi.advanceTimersByTime(1_000));
-    const second = img().getAttribute('src');
+    const second = src();
     expect(second).not.toBe(first);
     expect(second).toContain('/api/printers/p1/cameras/chamber/frame.jpeg?t=');
 
     // scrolled away again: no more refreshes
     intersect(container.querySelector('.cam')!, false);
     act(() => vi.advanceTimersByTime(30_000));
-    expect(img().getAttribute('src')).toBe(second);
+    expect(src()).toBe(second);
   });
 
-  it('does not refresh while the tab is hidden', () => {
+  it('does not refresh while the tab is hidden', async () => {
     vi.useFakeTimers();
+    stubLatest(null);
     const { container } = render(<CameraThumb printerId="p1" cameraId="chamber" />);
-    const img = () => container.querySelector('img')!;
+    await settle();
+    const src = () => fresh(container)!.getAttribute('src');
     intersect(container.querySelector('.cam')!, true);
     setHidden(true);
-    const first = img().getAttribute('src');
+    const first = src();
     act(() => vi.advanceTimersByTime(30_000));
-    expect(img().getAttribute('src')).toBe(first);
+    expect(src()).toBe(first);
     setHidden(false);
     act(() => vi.advanceTimersByTime(10_000));
-    expect(img().getAttribute('src')).not.toBe(first);
+    expect(src()).not.toBe(first);
   });
 
-  it('shows the neutral no-camera tile instead of a broken image', () => {
+  it('shows the neutral no-camera tile instead of a broken image', async () => {
+    stubLatest(null);
     const { container } = render(<CameraThumb printerId="p1" cameraId="chamber" />);
-    fireEvent.error(container.querySelector('img')!);
-    expect(container.querySelector('img')).not.toBeVisible();
+    await settle();
+    fireEvent.error(fresh(container)!);
+    expect(fresh(container)).not.toBeVisible();
     expect(screen.getByText('No camera')).toBeInTheDocument();
     // a later frame that loads brings the picture back
-    fireEvent.load(container.querySelector('img')!);
-    expect(container.querySelector('img')).toBeVisible();
+    fireEvent.load(fresh(container)!);
+    expect(fresh(container)).toBeVisible();
+    expect(screen.queryByText('No camera')).not.toBeInTheDocument();
+  });
+
+  it('keeps showing the kept frame when the fresh one fails', async () => {
+    stubLatest(Date.now() - 3 * 3_600_000);
+    const { container } = render(<CameraThumb printerId="p1" cameraId="chamber" />);
+    await settle();
+    fireEvent.error(fresh(container)!);
+    expect(container.querySelector('img')).toHaveAttribute('src', 'blob:kept');
+    expect(screen.getByText('3 h ago')).toBeInTheDocument();
     expect(screen.queryByText('No camera')).not.toBeInTheDocument();
   });
 });

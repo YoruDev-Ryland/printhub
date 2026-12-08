@@ -118,16 +118,30 @@ export async function cameraRoutes(app: FastifyInstance): Promise<void> {
     return backend;
   }
 
-  app.get<CamParams>('/api/printers/:id/cameras/:cam/frame.jpeg', async (req, reply) => {
+  /**
+   * One JPEG. `?latest=1` answers at once with the newest frame anyone fetched (even while the printer or its
+   * agent is offline), and only fetches when there is none. `X-Frame-At` says when the frame was taken.
+   */
+  app.get<CamParams & { Querystring: { latest?: string } }>('/api/printers/:id/cameras/:cam/frame.jpeg', async (req, reply) => {
+    const { id, cam } = req.params;
+    const send = (jpeg: Buffer, at: number) =>
+      reply.header('cache-control', 'no-store').header('x-frame-at', String(at)).type('image/jpeg').send(jpeg);
+    if (req.query.latest === '1') {
+      await requirePrinterPermission(req, id, 'view');
+      const kept = app.cameras.latestFrame(id, cam);
+      if (kept) return send(kept.jpeg, kept.at);
+    }
     const backend = await target(req);
     let jpeg: Buffer;
     try {
-      jpeg = await backend.frame(req.params.id, req.params.cam);
+      jpeg = await backend.frame(id, cam);
     } catch (err) {
-      req.log.warn({ printerId: req.params.id, cameraId: req.params.cam, reason: (err as Error).name }, 'camera frame failed');
+      req.log.warn({ printerId: id, cameraId: cam, reason: (err as Error).name }, 'camera frame failed');
       throw httpError(err);
     }
-    return reply.header('cache-control', 'no-store').type('image/jpeg').send(jpeg);
+    const at = Date.now();
+    app.cameras.remember(id, cam, jpeg, at);
+    return send(jpeg, at);
   });
 
   const backends = new WeakMap<FastifyRequest, CameraBackend>();

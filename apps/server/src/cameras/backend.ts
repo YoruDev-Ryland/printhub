@@ -184,10 +184,13 @@ export class RemoteCameraBackend implements CameraBackend {
   }
 }
 
+const frameKey = (printerId: string, cameraId: string): string => `${printerId}\0${cameraId}`;
+
 /** Every printer's camera backend: printers on an agent use {@link RemoteCameraBackend}, all others {@link LocalCameraBackend}. */
 export class PrinterCameras implements CameraBackend {
   readonly local: LocalCameraBackend;
   readonly remote: RemoteCameraBackend;
+  private readonly latest = new Map<string, { jpeg: Buffer; at: number }>();
 
   constructor(
     go2rtc: Go2rtcClient | null,
@@ -201,8 +204,28 @@ export class PrinterCameras implements CameraBackend {
     return this.drivers.get(printerId) instanceof RemotePrinter ? this.remote : this.local;
   }
 
-  frame(printerId: string, cameraId: string): Promise<Buffer> {
-    return this.backendFor(printerId).frame(printerId, cameraId);
+  /** A fresh frame, which also becomes the camera's latest (see {@link latestFrame}). */
+  async frame(printerId: string, cameraId: string): Promise<Buffer> {
+    const jpeg = await this.backendFor(printerId).frame(printerId, cameraId);
+    this.remember(printerId, cameraId, jpeg);
+    return jpeg;
+  }
+
+  /**
+   * The newest frame any viewer or timelapse fetched from this camera, and when. Kept in memory only (one per
+   * camera), so a page can show a picture at once while a fresh one is on its way.
+   */
+  latestFrame(printerId: string, cameraId: string): { jpeg: Buffer; at: number } | null {
+    return this.latest.get(frameKey(printerId, cameraId)) ?? null;
+  }
+
+  remember(printerId: string, cameraId: string, jpeg: Buffer, at = Date.now()): void {
+    this.latest.set(frameKey(printerId, cameraId), { jpeg, at });
+  }
+
+  /** Drops a removed printer's frames. */
+  forget(printerId: string): void {
+    for (const key of [...this.latest.keys()]) if (key.startsWith(`${printerId}\0`)) this.latest.delete(key);
   }
 
   openStream(printerId: string, cameraId: string): Promise<WebSocket> {

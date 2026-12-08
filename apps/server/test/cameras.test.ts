@@ -305,6 +305,46 @@ describe('camera frames', () => {
   });
 });
 
+describe('latest frame', () => {
+  const latest = (cookie: string, pid: string, cam = 'chamber') =>
+    app.inject({ method: 'GET', url: `/api/printers/${pid}/cameras/${cam}/frame.jpeg?latest=1`, headers: { cookie } });
+
+  it('answers at once with the last frame fetched, with its time, even after the agent goes offline', async () => {
+    const { admin, adminId } = await boot({ go2rtc: false });
+    const bob = await addUser(admin, 'bob');
+    const { pid, conn } = await agentPrinter(admin, adminId);
+    await setAccess(admin, pid, bob.id, 'viewer');
+
+    // Nothing kept yet: ?latest=1 fetches a fresh frame like a plain request.
+    const first = latest(bob.cookie, pid);
+    const req = await conn.next('frameRequest');
+    conn.send({ type: 'frame', reqId: req.reqId, jpegBase64: FAKE_JPEG.toString('base64') });
+    const res = await first;
+    expect(res.statusCode).toBe(200);
+    const at = Number(res.headers['x-frame-at']);
+    expect(at).toBeGreaterThan(Date.now() - 60_000);
+
+    conn.close();
+    await vi.waitFor(() => expect((app.drivers.get(pid) as unknown as { isAgentConnected(): boolean }).isAgentConnected()).toBe(false));
+    expect((await frame(bob.cookie, pid)).statusCode).toBe(503);
+    const kept = await latest(bob.cookie, pid);
+    expect(kept.statusCode).toBe(200);
+    expect(kept.rawPayload.equals(FAKE_JPEG)).toBe(true);
+    expect(Number(kept.headers['x-frame-at'])).toBe(at);
+  });
+
+  it('is only for people who can view the printer, and goes with the printer', async () => {
+    const { admin, adminId } = await boot({ go2rtc: false });
+    const bob = await addUser(admin, 'bob');
+    const { pid } = await agentPrinter(admin, adminId);
+    app.cameras.remember(pid, 'chamber', FAKE_JPEG);
+    expect((await latest(bob.cookie, pid)).statusCode).toBe(404);
+    expect((await latest(admin, pid)).statusCode).toBe(200);
+    expect((await app.inject({ method: 'DELETE', url: `/api/printers/${pid}`, headers: { cookie: admin } })).statusCode).toBeLessThan(300);
+    expect(app.cameras.latestFrame(pid, 'chamber')).toBeNull();
+  });
+});
+
 describe('camera access', () => {
   it('no grant → 404 for frame and ws (built-in and agent)', async () => {
     const { admin, adminId } = await boot();
