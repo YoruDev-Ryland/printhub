@@ -15,6 +15,12 @@ import {
   type ServiceState,
 } from './common.js';
 
+/** Whether `file` lies inside `dir` (Windows paths, case-insensitive). */
+export function isInside(dir: string, file: string): boolean {
+  const rel = win32.relative(dir, file);
+  return rel !== '' && !rel.startsWith('..') && !win32.isAbsolute(rel);
+}
+
 export const SERVICE_ID = 'PrinthubAgent';
 
 /** `%ProgramFiles%\Printhub Agent`. */
@@ -293,8 +299,13 @@ export function windowsService(
     async uninstall(purge: boolean) {
       await remove();
       await powershell(`Unregister-ScheduledTask -TaskName ${psq(UPDATE_TASK)} -Confirm:$false -ErrorAction SilentlyContinue`);
-      await rm(installDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+      // The config (with the key) first: removing the install dir fails when this very exe runs from it.
       if (purge) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+      await rm(installDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch((err) => {
+        // Run by the setup's uninstaller from the install dir: Windows keeps a running exe, and the
+        // uninstaller deletes the files itself once this returns.
+        if (!isInside(installDir, process.execPath)) throw err;
+      });
     },
 
     async state(): Promise<ServiceState> {

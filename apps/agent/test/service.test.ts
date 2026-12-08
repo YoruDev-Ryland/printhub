@@ -15,7 +15,7 @@ import { configFile, serviceConfigFile } from '../src/paths.js';
 import { readStatus, statusFile, writeStatus } from '../src/status.js';
 import { shutdownExitCode, stopWithin } from '../src/shutdown.js';
 import { GO2RTC_VERSION } from '../src/go2rtc.js';
-import { WINSW_LICENSE, dataDirOwnerScript, windowsService, winswAsset, type WindowsFs } from '../src/service/windows.js';
+import { WINSW_LICENSE, dataDirOwnerScript, isInside, windowsService, winswAsset, type WindowsFs } from '../src/service/windows.js';
 
 const AGENT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const KEY = `pha_${'A'.repeat(43)}`;
@@ -506,3 +506,13 @@ function runCli(
     child.on('close', (code) => resolve({ code, stdout, stderr }));
   });
 }
+
+describe('isInside (Windows paths)', () => {
+  it('tells whether the running exe sits in the install dir', () => {
+    expect(isInside('C:\\Program Files\\Printhub Agent', 'C:\\Program Files\\Printhub Agent\\printhub-agent.exe')).toBe(true);
+    expect(isInside('C:\\Program Files\\Printhub Agent', 'c:\\program files\\printhub agent\\printhub-agent.exe')).toBe(true);
+    expect(isInside('C:\\Program Files\\Printhub Agent', 'C:\\Program Files\\Printhub Agent2\\x.exe')).toBe(false);
+    expect(isInside('C:\\Program Files\\Printhub Agent', 'D:\\dist\\printhub-agent.exe')).toBe(false);
+    expect(isInside('C:\\Program Files\\Printhub Agent', 'C:\\Program Files\\Printhub Agent')).toBe(false);
+  });
+});
