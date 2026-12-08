@@ -58,7 +58,7 @@ describe('systemd unit', () => {
   });
 
   it('gives the agent a state directory for print transfers (/var/lib/printhub-agent)', () => {
-    expect(lines).toContain('StateDirectory=printhub-agent');
+    expect(lines).toContain('StateDirectory=printhub-agent printhub-agent/update');
   });
 });
 

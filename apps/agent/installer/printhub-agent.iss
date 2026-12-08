@@ -8,7 +8,8 @@
 ; The key reaches install through the PRINTHUB_AGENT_KEY environment variable, never a command line. Run on a PC
 ; that already has the agent, it updates it in place and may keep the installed address and key.
 ;
-; Unattended: set PRINTHUB_AGENT_KEY=<pha_…>, then
+; Unattended, from an elevated (administrator) shell, which the setup's own process inherits the variable from:
+; set PRINTHUB_AGENT_KEY=<pha_…>, then
 ;   printhub-agent-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /HUB=<url> [/NAME=<display>]
 ; The key is never a setup argument (setup logs record their command line). On a PC that has the agent, leaving
 ; out /HUB or the key keeps the installed one.
@@ -87,10 +88,17 @@ begin
     ConnPage.SubCaptionLabel.Caption := 'This PC already has the agent. Leave a box empty to keep what it uses now.';
 end;
 
+{ No characters cmd.exe would treat specially in the install command line. }
+function CmdSafe(const S: string): Boolean;
+begin
+  Result := (Pos('"', S) = 0) and (Pos('%', S) = 0) and (Pos('^', S) = 0) and (Pos('&', S) = 0)
+    and (Pos('|', S) = 0) and (Pos('<', S) = 0) and (Pos('>', S) = 0) and (Pos('!', S) = 0);
+end;
+
 function ValidHub(const S: string): Boolean;
 begin
   Result := ((Pos('http://', Lowercase(S)) = 1) or (Pos('https://', Lowercase(S)) = 1))
-    and (Pos(' ', S) = 0) and (Pos('"', S) = 0) and (Length(S) > 8);
+    and (Pos(' ', S) = 0) and CmdSafe(S) and (Length(S) > 8);
 end;
 
 function ValidKey(const S: string): Boolean;
@@ -98,13 +106,13 @@ begin
   Result := (Pos('pha_', S) = 1) and (Length(S) = 47);
 end;
 
-function CheckConnection(const Hub, Key: string; out Why: string): Boolean;
+function CheckConnection(const Hub, Key: string; var Why: string): Boolean;
 begin
   Result := False;
   if (Hub = '') and not HasConfig() then
     Why := 'Enter the Printhub address.'
   else if (Hub <> '') and not ValidHub(Hub) then
-    Why := 'The Printhub address must start with http:// or https:// (no spaces or quotes).'
+    Why := 'The Printhub address must start with http:// or https:// (no spaces, quotes or % ^ & | < > !).'
   else if (Key = '') and not HasConfig() then
     Why := 'Enter the agent key.'
   else if (Key <> '') and not ValidKey(Key) then
@@ -148,17 +156,18 @@ var
 begin
   if CurStep <> ssPostInstall then
     exit;
-  Args := 'install';
-  if ConnPage.Values[0] <> '' then
+  { --no-prompt: install must never wait for an answer on this hidden console. }
+  Args := 'install --no-prompt';
+  if (ConnPage.Values[0] <> '') and ValidHub(ConnPage.Values[0]) then
     Args := Args + ' --hub "' + ConnPage.Values[0] + '"';
-  if ExpandConstant('{param:NAME|}') <> '' then
+  if (ExpandConstant('{param:NAME|}') <> '') and CmdSafe(ExpandConstant('{param:NAME|}')) then
     Args := Args + ' --name "' + ExpandConstant('{param:NAME|}') + '"';
   { The key goes to install through the environment, never on a command line. Unattended, it is already there. }
   if ConnPage.Values[1] <> '' then
     SetEnvironmentVariable('PRINTHUB_AGENT_KEY', ConnPage.Values[1]);
   LogFile := ExpandConstant('{tmp}\install.log');
   WizardForm.StatusLabel.Caption := 'Starting the Printhub agent service...';
-  Exec(ExpandConstant('{cmd}'), '/C ""' + ExpandConstant('{app}\printhub-agent.exe') + '" ' + Args + ' > "' + LogFile + '" 2>&1"',
+  Exec(ExpandConstant('{cmd}'), '/C ""' + ExpandConstant('{app}\printhub-agent.exe') + '" ' + Args + ' < NUL > "' + LogFile + '" 2>&1"',
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
   if ConnPage.Values[1] <> '' then
     SetEnvironmentVariable('PRINTHUB_AGENT_KEY', '');

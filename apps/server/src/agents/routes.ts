@@ -21,6 +21,7 @@ declare module 'fastify' {
 
 const createBody = z.object({ name: z.string().trim().min(1, 'name is required').max(100) });
 const patchBody = z.object({ autoUpdate: z.boolean() });
+const updateBody = z.object({ force: z.boolean().optional() }).optional();
 
 type IdParams = { Params: { id: string } };
 
@@ -40,7 +41,7 @@ export async function requireAgent(req: FastifyRequest): Promise<AgentRow> {
 function summary(
   row: AgentRow & { printerCount: number },
   features: string[] | null,
-  updates?: { updateTo: string | null; update: AgentUpdateView | null },
+  updates?: { updateTo: string | null; update: AgentUpdateView | null; busyPrinters: number },
 ): AgentSummary {
   return {
     id: row.id,
@@ -55,6 +56,7 @@ function summary(
     autoUpdate: row.autoUpdate,
     updateTo: updates?.updateTo ?? null,
     update: updates?.update ?? null,
+    busyPrinters: updates?.busyPrinters ?? 0,
   };
 }
 
@@ -66,7 +68,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/agents', { preHandler: requireAdmin }, async (): Promise<AgentSummary[]> =>
     listLiveAgents(db).map((a) =>
-      summary(a, app.agents.features(a.id), { updateTo: app.agentUpdates.available(a.id), update: app.agentUpdates.view(a.id) }),
+      summary(a, app.agents.features(a.id), { updateTo: app.agentUpdates.available(a.id), update: app.agentUpdates.view(a.id), busyPrinters: app.agents.busyPrinters(a.id) }),
     ),
   );
 
@@ -79,6 +81,11 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       if (err instanceof UpdateUnavailableError) throw new HttpError(409, err.message);
       throw err;
+    }
+    // The page confirms first (force) when a printer on it is busy.
+    const busy = app.agents.busyPrinters(req.params.id);
+    if (busy > 0 && parse(updateBody, req.body ?? undefined)?.force !== true) {
+      throw new HttpError(409, `${busy === 1 ? 'A printer' : `${busy} printers`} on this agent ${busy === 1 ? 'is' : 'are'} printing, paused or in an error`);
     }
     void app.agentUpdates.request(req.params.id, req.user!.id).catch((err: unknown) =>
       req.log.warn({ agentId: req.params.id, err: err instanceof Error ? err.message : String(err) }, 'agent update failed'),

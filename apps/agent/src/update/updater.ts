@@ -15,17 +15,24 @@ export const STAGED = {
   manifest: 'manifest.json',
   signature: 'manifest.sig',
   zip: 'release.zip',
-  /** Linux: written last; the root-run printhub-agent-update.path unit starts the update when it appears. */
+  /** Linux: written last; the root-run printhub-agent-update.path unit starts the update when it changes. */
   ready: 'ready',
-  /** Written by `apply-update` when it is done; read (and removed) by the next agent start. */
-  result: 'result.json',
+  /** The `at` of the last result this agent reported, so each is reported once. */
+  seen: 'result-seen',
+  /** Windows: the copy of the agent the update task runs (removed once it has finished). */
+  updater: 'updater.exe',
 } as const;
 
 export interface UpdateResult {
   version: string;
   ok: boolean;
   error?: string;
+  /** When apply-update wrote it (ISO 8601). */
+  at: string;
 }
+
+/** Where apply-update leaves its result: in the install dir, which only admin/root can write. */
+export const updateResultFile = (installDir: string): string => join(installDir, 'update-result.json');
 
 /** The executable's name in a release zip. */
 export const agentExeName = (platform: NodeJS.Platform = process.platform): string => (platform === 'win32' ? 'printhub-agent.exe' : 'printhub-agent');
@@ -160,30 +167,31 @@ export async function clearStaged(dir: string): Promise<void> {
   const names = await readdir(dir).catch(() => [] as string[]);
   await Promise.all(
     names
-      .filter((n) => n === STAGED.zip || n === STAGED.manifest || n === STAGED.signature || n === STAGED.ready || n.endsWith('.part'))
+      .filter((n) => n === STAGED.zip || n === STAGED.manifest || n === STAGED.signature || n === STAGED.updater || n.endsWith('.part'))
       .map((n) => rm(join(dir, n), { force: true })),
   );
 }
 
 /**
- * The result the last `apply-update` left, removed once read so it is reported once. Also clears what that update
- * staged. Never throws: an unreadable result is reported as nothing.
+ * The result the last `apply-update` left (`resultFile`), once: what was reported is remembered in the update dir.
+ * Also clears what that update staged (a running updater.exe stays until the next start). Never throws: an
+ * unreadable result is reported as nothing.
  */
-export async function takeUpdateResult(dir: string): Promise<UpdateResult | undefined> {
-  const file = join(dir, STAGED.result);
-  let result: UpdateResult | undefined;
+export async function takeUpdateResult(resultFile: string, dir: string): Promise<Omit<UpdateResult, 'at'> | undefined> {
+  let result: Omit<UpdateResult, 'at'> | undefined;
   try {
-    const st = await lstat(file);
+    const st = await lstat(resultFile);
     if (st.isFile() && st.size < 4096) {
-      const j = JSON.parse(await readFile(file, 'utf8')) as Partial<UpdateResult>;
-      if (typeof j.version === 'string' && typeof j.ok === 'boolean') {
+      const j = JSON.parse(await readFile(resultFile, 'utf8')) as Partial<UpdateResult>;
+      const seen = await readFile(join(dir, STAGED.seen), 'utf8').catch(() => '');
+      if (typeof j.version === 'string' && typeof j.ok === 'boolean' && typeof j.at === 'string' && seen.trim() !== j.at) {
         result = { version: j.version.slice(0, 32), ok: j.ok, ...(typeof j.error === 'string' ? { error: j.error.slice(0, 500) } : {}) };
+        await writeFile(join(dir, STAGED.seen), `${j.at}\n`);
       }
     }
   } catch {
     // none
   }
-  await rm(file, { force: true }).catch(() => {});
   await clearStaged(dir).catch(() => {});
   return result;
 }

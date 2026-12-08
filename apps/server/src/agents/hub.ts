@@ -112,6 +112,8 @@ interface Connection {
   /** `version` and `platform` from the agent's hello. */
   version?: string;
   platform?: string;
+  /** When its hello arrived (ms). */
+  since?: number;
 }
 
 interface PendingStream {
@@ -163,17 +165,20 @@ export class AgentHub implements AgentLink {
   onLastUpdate: ((agentId: string, result: { version: string; ok: boolean; error?: string }) => void) | null = null;
 
   /** What the connected agent said in its hello; null when it is not connected. */
-  connection(agentId: string): { version: string; platform: string; features: string[] } | null {
+  connection(agentId: string): { version: string; platform: string; features: string[]; since: number } | null {
     const c = this.conns.get(agentId);
-    return c ? { version: c.version ?? '', platform: c.platform ?? '', features: c.features } : null;
+    return c ? { version: c.version ?? '', platform: c.platform ?? '', features: c.features, since: c.since ?? 0 } : null;
   }
 
-  /** The agent's printers that are printing or paused (an update restarts the agent: wait for those). */
+  /**
+   * The agent's printers that are printing, paused or in an error (perhaps mid-print): an update restarts the
+   * agent, so it waits for those.
+   */
   busyPrinters(agentId: string): number {
     let n = 0;
     for (const p of this.printers.get(agentId)?.values() ?? []) {
       const state = p.snapshot().state;
-      if (state === 'printing' || state === 'paused') n++;
+      if (state === 'printing' || state === 'paused' || state === 'error') n++;
     }
     return n;
   }
@@ -502,6 +507,7 @@ export class AgentHub implements AgentLink {
     conn.features = hello.features ?? [];
     conn.version = hello.version;
     conn.platform = hello.platform;
+    conn.since = Date.now();
     this.conns.set(conn.agentId, conn);
     old?.socket.close(AGENT_CLOSE.replaced, 'replaced by a newer connection');
     recordAgentSeen(this.db, conn.agentId, { version: hello.version, platform: hello.platform });

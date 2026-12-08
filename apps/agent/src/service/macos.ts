@@ -129,8 +129,9 @@ export function macosService(run: Exec, configPath: string): ServiceManager {
     },
 
     async endUpdate() {
-      await run('launchctl', ['bootout', `system/${UPDATE_LABEL}`]);
+      // Called last by apply-update, which runs in this very job: booting it out ends that process.
       await rm(updatePlistFile, { force: true }).catch(() => {});
+      await run('launchctl', ['bootout', `system/${UPDATE_LABEL}`]);
     },
 
     async uninstall(purge: boolean) {

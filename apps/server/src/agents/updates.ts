@@ -38,7 +38,13 @@ export interface AgentUpdatesOptions {
 const UPDATING_FOR_MS = 30 * 60_000;
 
 /** An automatic update of the same version is not tried again for this long after it failed. */
-const RETRY_AFTER_MS = 6 * 3600_000;
+const RETRY_AFTER_MS = 3600_000;
+
+/**
+ * An agent is updated automatically only once it has been connected this long: right after it connects its
+ * printers may not have reported yet, and a printing one would look idle.
+ */
+const SETTLED_MS = 2 * 60_000;
 
 /**
  * Agent updates: looks up the newest signed release (PRINTHUB_AGENT_UPDATES), offers it on the admin page and
@@ -56,7 +62,7 @@ export class AgentUpdates {
 
   constructor(private readonly o: AgentUpdatesOptions) {
     this.keys = o.extraKey ? [...AGENT_RELEASE_KEYS, o.extraKey] : AGENT_RELEASE_KEYS;
-    this.now = o.now ?? Date.now;
+    this.now = o.now ?? (() => Date.now());
     o.hub.onLastUpdate = (agentId, r) => this.finished(agentId, r);
   }
 
@@ -184,7 +190,8 @@ export class AgentUpdates {
       .all();
     for (const { id } of rows) {
       const version = this.available(id);
-      if (!version || this.o.hub.busyPrinters(id) > 0 || this.updating(id)) continue;
+      const since = this.o.hub.connection(id)?.since ?? this.now();
+      if (!version || this.now() - since < SETTLED_MS || this.o.hub.busyPrinters(id) > 0 || this.updating(id)) continue;
       const last = this.tried.get(id);
       if (last && last.version === version && this.now() - last.at < RETRY_AFTER_MS) continue;
       this.tried.set(id, { version, at: this.now() });

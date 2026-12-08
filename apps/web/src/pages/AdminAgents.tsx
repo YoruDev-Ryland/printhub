@@ -47,8 +47,9 @@ function AgentStatus({ agent }: { agent: AgentSummary }) {
  */
 function AgentVersion({ agent, onError }: { agent: AgentSummary; onError: (m: string | null) => void }) {
   const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
   const update = useMutation({
-    mutationFn: () => endpoints.updateAgent(agent.id),
+    mutationFn: (force: boolean) => endpoints.updateAgent(agent.id, force),
     onMutate: () => onError(null),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.agents }),
     onError: (e) => onError(e.message),
@@ -59,9 +60,24 @@ function AgentVersion({ agent, onError }: { agent: AgentSummary; onError: (m: st
     below = <span className="cell-note" role="status">Updating to {u?.version ?? agent.updateTo}…</span>;
   } else if (agent.updateTo && agent.connected) {
     below = (
-      <button type="button" className="btn btn-sm agent-update-btn" onClick={() => update.mutate()} aria-label={`Update ${agent.name} to ${agent.updateTo}`}>
-        Update to {agent.updateTo}
-      </button>
+      <>
+        <button
+          type="button"
+          className="btn btn-sm agent-update-btn"
+          onClick={() => (agent.busyPrinters > 0 ? setConfirming(true) : update.mutate(false))}
+          aria-label={`Update ${agent.name} to ${agent.updateTo}`}
+        >
+          Update to {agent.updateTo}
+        </button>
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={`Update ${agent.name} while printing?`}
+          description={`${agent.busyPrinters === 1 ? 'A printer on it is' : `${agent.busyPrinters} printers on it are`} printing, paused or in an error. The print goes on, but the agent restarts: its status and camera stop for a few seconds. With Auto-update on, it updates by itself once the printers are idle.`}
+          confirmLabel="Update now"
+          onConfirm={() => update.mutate(true)}
+        />
+      </>
     );
   } else if (u?.state === 'failed') {
     below = (

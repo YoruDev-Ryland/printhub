@@ -162,7 +162,8 @@ export const endpoints = {
   rotateAgentKey: (agentId: string) =>
     api<{ key: string }>(`/api/admin/agents/${enc(agentId)}/rotate-key`, { method: 'POST' }),
   deleteAgent: (agentId: string) => api<null>(`/api/admin/agents/${enc(agentId)}`, { method: 'DELETE' }),
-  updateAgent: (agentId: string) => api<{ version: string }>(`/api/admin/agents/${enc(agentId)}/update`, { method: 'POST' }),
+  updateAgent: (agentId: string, force = false) =>
+    api<{ version: string }>(`/api/admin/agents/${enc(agentId)}/update`, { method: 'POST', body: { force } }),
   setAgentAutoUpdate: (agentId: string, autoUpdate: boolean) =>
     api<null>(`/api/admin/agents/${enc(agentId)}`, { method: 'PATCH', body: { autoUpdate } }),
 

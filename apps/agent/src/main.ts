@@ -19,7 +19,7 @@ import { installCommand, serviceManager, statusCommand, uninstallCommand } from 
 import type { ServiceManager } from './service/common.js';
 import { applyUpdateCommand, upgradeCommand } from './update/apply.js';
 import { trustedReleaseKeys } from './update/keys.js';
-import { AgentUpdater, takeUpdateResult } from './update/updater.js';
+import { AgentUpdater, takeUpdateResult, updateResultFile } from './update/updater.js';
 import { SHUTDOWN_TIMEOUT_MS, shutdownExitCode, stopWithin } from './shutdown.js';
 import { statusFile, writeStatus } from './status.js';
 import { VERSION } from './version.js';
@@ -34,7 +34,7 @@ const USAGE = `Usage:
   printhub-agent install [--hub <url>] [--key <pha_…>] [--name <display>]
                                              (admin/root: installs or updates the service; asks for what is
                                              missing, or keeps the installed hub and key; the key can also come
-                                             from PRINTHUB_AGENT_KEY)
+                                             from PRINTHUB_AGENT_KEY; --no-prompt never asks)
   printhub-agent uninstall [--purge]          (admin/root; --purge also removes the config)
   printhub-agent status
   printhub-agent probe-bambu --host <ip> --serial <serial> [--out <file>] [--no-verify] [--try-light]
@@ -90,10 +90,9 @@ async function run(args: string[]): Promise<number | null> {
   // Updates: only the installed service can apply them. The result of the last one is reported in hello.
   const manager = serviceManager();
   const cannotUpdate = selfUpdateBlocker(manager, file);
-  const lastUpdate = cannotUpdate ? undefined : await takeUpdateResult(manager.updateDir);
+  const lastUpdate = cannotUpdate ? undefined : await takeUpdateResult(updateResultFile(manager.installDir), manager.updateDir);
   if (lastUpdate) {
     log.info(lastUpdate.ok ? `updated to ${lastUpdate.version}` : `the update to ${lastUpdate.version} failed: ${lastUpdate.error ?? 'unknown error'}`);
-    await manager.endUpdate().catch(() => {});
   }
   const conn = new HubConnection({
     hubUrl: config.hubUrl,

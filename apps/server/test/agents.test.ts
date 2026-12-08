@@ -133,6 +133,7 @@ describe('agent registry', () => {
       autoUpdate: true,
       updateTo: null,
       update: null,
+      busyPrinters: 0,
     });
 
     const row = db.select().from(agents).where(eq(agents.id, summary.id)).get()!;

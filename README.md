@@ -104,9 +104,9 @@ Printers on the Docker host's own LAN can be driven by the hub itself (**This se
    The service starts at boot and restarts within 5 seconds if it stops.
 3. Add printers under **Settings → Printers → Add printer** and pick the agent under **Connected through**.
 
-**Updates.** Agents update themselves. The hub looks for a new release every hour, and **Settings → Agents** shows an **Update to …** button next to any agent with a newer release. With **Auto-update** on (the default), the hub updates an agent on its own, but only while none of that agent's printers is printing or paused. A print running on the printer keeps going during an update: the agent is gone for a few seconds, and so is its camera.
+**Updates.** Agents update themselves. The hub looks for a new release every hour, and **Settings → Agents** shows an **Update to …** button next to any agent with a newer release. With **Auto-update** on (the default), the hub updates an agent on its own, but only when none of that agent's printers is printing, paused or in an error. If you update by hand while one is, the page asks you to confirm first. A print running on the printer keeps going during an update: the agent is gone for a few seconds, and so is its camera.
 
-Every release carries `agent-manifest.json`, which lists each zip's SHA-256, and an Ed25519 signature of that manifest. The signing key stays offline with the maintainer. An agent installs only a release that is:
+Every release carries `agent-manifest.json`, which lists each zip's SHA-256, and an Ed25519 signature of that manifest. The signing key stays offline with the maintainer, who signs only zips that GitHub attests were built by this repository's workflow from the release tag. An agent installs only a release that is:
 
 - signed by a key built into it,
 - newer than the version it runs,

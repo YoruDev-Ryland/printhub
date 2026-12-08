@@ -10,7 +10,7 @@
 //   5. if 3 or 4 fails, `previous/printhub-agent upgrade` puts the old version back and starts it
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { appendFile, chmod, copyFile, mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, copyFile, lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isSea } from 'node:sea';
 import { AGENT_MANIFEST_MAX_BYTES, AGENT_ZIP_MAX_BYTES, assetFor, compareVersions } from '@printhub/shared';
@@ -25,7 +25,7 @@ import { EXIT_NOPERM, serviceManager } from '../service/index.js';
 import { SERVICE_ID, winswAsset, WINSW_LICENSE } from '../service/windows.js';
 import { VERSION } from '../version.js';
 import { trustedReleaseKeys } from './keys.js';
-import { STAGED, agentExeName, type UpdateResult } from './updater.js';
+import { STAGED, agentExeName, updateResultFile, type UpdateResult } from './updater.js';
 import { UpdateError, verifyRelease } from './verify.js';
 import { readZip } from './zip.js';
 
@@ -43,7 +43,8 @@ export interface ApplyDeps {
 
 /** Reads a regular file (never through a link) of at most `max` bytes. */
 async function readPlain(file: string, max: number): Promise<Buffer> {
-  const fh = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  // O_NONBLOCK: a FIFO planted in its place must not hang the update.
+  const fh = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const st = await fh.stat();
     if (!st.isFile()) throw new UpdateError(`${file} is not a plain file`);
@@ -54,30 +55,36 @@ async function readPlain(file: string, max: number): Promise<Buffer> {
   }
 }
 
-/** Writes the result for the agent: a fresh file renamed into place, so a link planted there is replaced, not followed. */
-async function writeResult(dir: string, result: UpdateResult): Promise<void> {
-  const tmp = join(dir, `.result-${randomBytes(6).toString('hex')}`);
+/**
+ * Writes the result for the agent into the install dir: admin/root-owned, readable by the agent, and never in the
+ * agent's own folder (on Linux the agent could point that anywhere). A fresh file renamed into place.
+ */
+async function writeResult(installDir: string, result: UpdateResult): Promise<void> {
+  const tmp = join(installDir, `.result-${randomBytes(6).toString('hex')}`);
   await writeFile(tmp, `${JSON.stringify(result)}\n`, { mode: 0o644, flag: 'wx' });
-  await rename(tmp, join(dir, STAGED.result));
+  await rename(tmp, updateResultFile(installDir));
 }
 
-/** The installed files `previous` keeps, as (name in the install dir, name in a release zip). */
-function installedFiles(platform: NodeJS.Platform): [string, string][] {
+/**
+ * The installed files `previous` keeps, as (name in the install dir, name in a release zip, required). Without
+ * the required ones the old version could not be put back, so the update does not start.
+ */
+function installedFiles(platform: NodeJS.Platform): [string, string, boolean][] {
   if (platform === 'win32') {
     return [
-      ['printhub-agent.exe', 'printhub-agent.exe'],
-      ['go2rtc.exe', 'go2rtc.exe'],
-      ['ffmpeg.exe', 'ffmpeg.exe'],
-      ['ffmpeg-LICENSE.txt', 'ffmpeg-LICENSE.txt'],
-      [`${SERVICE_ID}.exe`, winswAsset()],
-      [WINSW_LICENSE, WINSW_LICENSE],
+      ['printhub-agent.exe', 'printhub-agent.exe', true],
+      ['go2rtc.exe', 'go2rtc.exe', true],
+      ['ffmpeg.exe', 'ffmpeg.exe', false],
+      ['ffmpeg-LICENSE.txt', 'ffmpeg-LICENSE.txt', false],
+      [`${SERVICE_ID}.exe`, winswAsset(), true],
+      [WINSW_LICENSE, WINSW_LICENSE, false],
     ];
   }
   return [
-    ['printhub-agent', 'printhub-agent'],
-    ['go2rtc', 'go2rtc'],
-    ['ffmpeg', 'ffmpeg'],
-    ['ffmpeg-LICENSE.txt', 'ffmpeg-LICENSE.txt'],
+    ['printhub-agent', 'printhub-agent', true],
+    ['go2rtc', 'go2rtc', true],
+    ['ffmpeg', 'ffmpeg', false],
+    ['ffmpeg-LICENSE.txt', 'ffmpeg-LICENSE.txt', false],
   ];
 }
 
@@ -89,21 +96,23 @@ export async function applyUpdate(dir: string, d: ApplyDeps): Promise<number> {
   const previous = join(staging, 'previous');
   const exe = agentExeName(d.osPlatform);
   let version = 'unknown';
-  const report = async (r: UpdateResult): Promise<void> => {
+  const report = async (r: Omit<UpdateResult, 'at'>): Promise<void> => {
     if (r.ok) d.log.info(`update to ${r.version} installed`);
     else d.log.error(`update to ${r.version} failed: ${r.error}`);
-    await writeResult(dir, r).catch((err: unknown) => d.log.warn(`cannot write the update result: ${String(err)}`));
+    await writeResult(d.manager.installDir, { ...r, at: new Date().toISOString() }).catch((err: unknown) => d.log.warn(`cannot write the update result: ${String(err)}`));
   };
 
-  // 1.–2. Nothing changes on this PC until these have passed.
+  // 1.–2. Nothing changes on this PC until these have passed. Nothing here writes, chowns or deletes in `dir`
+  // (on Linux the agent's own folder): it is only read, file by file, never through a link at its end.
   try {
+    const st = await lstat(dir);
+    if (!st.isDirectory()) throw new UpdateError(`${dir} is not a folder`);
     await rm(staging, { recursive: true, force: true });
     await mkdir(fresh, { recursive: true, mode: 0o755 });
     await mkdir(previous, { recursive: true, mode: 0o755 });
     const manifest = (await readPlain(join(dir, STAGED.manifest), AGENT_MANIFEST_MAX_BYTES)).toString('utf8');
     const signature = (await readPlain(join(dir, STAGED.signature), 256)).toString('utf8').trim();
     const zip = await readPlain(join(dir, STAGED.zip), AGENT_ZIP_MAX_BYTES);
-    await rm(join(dir, STAGED.ready), { force: true });
     const release = verifyRelease({ manifest, signature }, d.keys);
     version = release.version;
     if (compareVersions(release.version, d.version) <= 0) throw new UpdateError(`${d.version} is installed; the release is ${release.version}`);
@@ -119,12 +128,15 @@ export async function applyUpdate(dir: string, d: ApplyDeps): Promise<number> {
       await writeFile(file, e.data, { mode: e.mode || 0o644 });
       if (d.osPlatform !== 'win32') await chmod(file, e.mode || 0o644);
     }
-    for (const [installed, asZip] of installedFiles(d.osPlatform)) {
-      await copyFile(join(d.manager.installDir, installed), join(previous, asZip)).catch(() => {});
+    for (const [installed, asZip, required] of installedFiles(d.osPlatform)) {
+      await copyFile(join(d.manager.installDir, installed), join(previous, asZip)).catch((err: unknown) => {
+        if (required) throw new UpdateError(`cannot keep a copy of the installed ${installed} to go back to: ${String(err)}`);
+      });
     }
   } catch (err) {
     await report({ version, ok: false, error: err instanceof UpdateError ? err.message : `cannot prepare the update: ${String(err)}` });
     await rm(staging, { recursive: true, force: true }).catch(() => {});
+    await d.manager.endUpdate().catch(() => {});
     return 1;
   }
 
@@ -149,6 +161,8 @@ export async function applyUpdate(dir: string, d: ApplyDeps): Promise<number> {
     if (back.code !== 0) d.log.error(`putting the previous version back failed too (exit ${back.code}): ${tail(back.stderr || back.stdout)}`);
   }
   await rm(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {});
+  // Last: removing the task or job may end this very process.
+  await d.manager.endUpdate().catch(() => {});
   return failure ? 1 : 0;
 }
 

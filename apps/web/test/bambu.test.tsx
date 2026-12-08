@@ -8,7 +8,7 @@ import { snapshot, summary } from './fixtures';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const agent: AgentSummary = { id: 'a1', name: 'Workshop PC', connected: true, lastSeenAt: null, version: null, platform: null, printerCount: 0, canPrint: true, canUpdate: true, autoUpdate: true, updateTo: null, update: null };
+const agent: AgentSummary = { id: 'a1', name: 'Workshop PC', connected: true, lastSeenAt: null, version: null, platform: null, printerCount: 0, canPrint: true, canUpdate: true, autoUpdate: true, updateTo: null, update: null, busyPrinters: 0 };
 
 describe('Add printer with Bambu', () => {
   function mock(extra: ApiMock = {}) {

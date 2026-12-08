@@ -24,6 +24,7 @@ const agent = (id: string, name: string, o: Partial<AgentSummary> = {}): AgentSu
   autoUpdate: true,
   updateTo: null,
   update: null,
+  busyPrinters: 0,
   ...o,
 });
 
@@ -458,11 +459,23 @@ describe('Agents page', () => {
     renderApp('/settings/agents');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Update Workshop PC to 0.3.1' }));
-    await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/admin/agents/a1/update')).toBe(true));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/api/admin/agents/a1/update')?.body).toEqual({ force: false }));
     const auto = screen.getByRole('checkbox', { name: 'Auto-update' });
     expect(auto).toBeChecked();
     await user.click(auto);
     await vi.waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ autoUpdate: false }));
+  });
+
+  it('asks before updating an agent whose printer is printing', async () => {
+    const pc = agent('a1', 'Workshop PC', { connected: true, version: '0.3.0', canUpdate: true, updateTo: '0.3.1', busyPrinters: 1 });
+    const { calls } = mock([pc], { 'POST /api/admin/agents/a1/update': () => ({ status: 202, body: { version: '0.3.1' } }) });
+    renderApp('/settings/agents');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Update Workshop PC to 0.3.1' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Update Workshop PC while printing?' });
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    await user.click(within(dialog).getByRole('button', { name: 'Update now' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ force: true }));
   });
 
   it('says why an update failed, and that an older agent needs the setup once', async () => {

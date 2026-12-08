@@ -182,6 +182,11 @@ describe('agent updates', () => {
     serveRelease(manifest('0.3.1'));
     await app.agentUpdates.refresh();
     const a = await connect(agent.key);
+    // just connected: its printers may not have reported yet
+    await app.agentUpdates.tick();
+    expect(a.of('update')).toHaveLength(0);
+    const later = Date.now() + 3 * 60_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => later);
     const printing: PrinterSnapshot = { ...simDriverFactory({ id: pid, config: { profile: 'p2s' }, secrets: {} }).snapshot(), printerId: pid, state: 'printing' };
     a.send({ type: 'snapshot', snapshot: printing });
     await until(() => app.drivers.get(pid)?.snapshot().state === 'printing');
@@ -205,5 +210,23 @@ describe('agent updates', () => {
     await app.agentUpdates.tick();
     expect(a.of('update')).toHaveLength(1);
     expect(auditActions()).toContain('agent_auto_update_set');
+    vi.restoreAllMocks();
+  });
+
+  it('a manual update while a printer is busy needs force', async () => {
+    const { cookie, agent, pid } = await boot();
+    serveRelease(manifest('0.3.1'));
+    await app.agentUpdates.refresh();
+    const a = await connect(agent.key);
+    const err: PrinterSnapshot = { ...simDriverFactory({ id: pid, config: { profile: 'p2s' }, secrets: {} }).snapshot(), printerId: pid, state: 'error' };
+    a.send({ type: 'snapshot', snapshot: err });
+    await until(() => app.drivers.get(pid)?.snapshot().state === 'error');
+    expect((await list(cookie)).busyPrinters).toBe(1);
+    const refused = await app.inject({ method: 'POST', url: `/api/admin/agents/${agent.id}/update`, headers: { cookie }, payload: {} });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error).toMatch(/printing, paused or in an error/);
+    const forced = await app.inject({ method: 'POST', url: `/api/admin/agents/${agent.id}/update`, headers: { cookie }, payload: { force: true } });
+    expect(forced.statusCode).toBe(202);
+    await a.next('update');
   });
 });

@@ -141,17 +141,20 @@ export async function installCommand(args: string[], partial: Partial<CommandDep
     d.err(`${d.manager.privilegeHint}\n`);
     return EXIT_NOPERM;
   }
+  // The installed config: keeps what is not given, and the display name unless a new one is.
+  const installed = await loadConfig(d.config).catch(() => null);
+  name ??= installed?.name;
   if (!hubUrl || !agentKey) {
-    const installed = await loadConfig(d.config).catch(() => null);
     if (installed) {
       hubUrl ??= installed.hubUrl;
       agentKey ??= installed.agentKey;
-      name ??= installed.name;
       d.out(`Keeping the installed ${flag(args, 'hub') ? 'key' : flag(args, 'key') ? 'hub' : 'hub and key'} (${d.config})\n`);
     }
   }
-  if (!hubUrl) hubUrl = (await d.prompt('Printhub address (e.g. https://printhub.example.com): ', { secret: false })) || undefined;
-  if (!agentKey && hubUrl) agentKey = (await d.prompt('Agent key (pha_…, from Admin > Agents; not shown as you type): ', { secret: true })) || undefined;
+  // --no-prompt: the Windows setup runs install on a console nobody sees.
+  const ask = args.includes('--no-prompt') ? async () => null : d.prompt;
+  if (!hubUrl) hubUrl = (await ask('Printhub address (e.g. https://printhub.example.com): ', { secret: false })) || undefined;
+  if (!agentKey && hubUrl) agentKey = (await ask('Agent key (pha_…, from Admin > Agents; not shown as you type): ', { secret: true })) || undefined;
   if (!hubUrl || !agentKey) {
     d.err('printhub-agent install: --hub <url> and --key <pha_…> are required\n');
     return EXIT_USAGE;

@@ -107,6 +107,8 @@ export interface AgentSummary {
   updateTo: string | null;
   /** Its last update since the hub started, or null. */
   update: AgentUpdateView | null;
+  /** Its printers that are printing, paused or in an error: an update now would restart the agent under them. */
+  busyPrinters: number;
 }
 
 export interface AgentUpdateView {

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { chown, rm, writeFile } from 'node:fs/promises';
+import { chown, lchown, rm, writeFile } from 'node:fs/promises';
 import { dirname, posix } from 'node:path';
 import {
   installFile,
@@ -19,14 +19,18 @@ export const LINUX_INSTALL_DIR = '/opt/printhub-agent';
 /** systemd's StateDirectory=printhub-agent: where print transfers go. Removed by uninstall --purge. */
 const LINUX_STATE_DIR = '/var/lib/printhub-agent';
 const UNIT_FILE = `/etc/systemd/system/${UNIT}`;
-/** Where the agent stages an update (inside its StateDirectory, so the sandboxed service can write it). */
+/**
+ * Where the agent stages an update (inside its StateDirectory, so the sandboxed service can write it). systemd
+ * creates it (StateDirectory=), never root code by path: the agent owns its parent and could swap it for a link.
+ */
 export const LINUX_UPDATE_DIR = posix.join(LINUX_STATE_DIR, 'update');
 export const UPDATE_PATH_UNIT = 'printhub-agent-update.path';
 export const UPDATE_SERVICE_UNIT = 'printhub-agent-update.service';
 
 /**
  * The update units. The agent runs unprivileged, so it cannot replace its own files: once it has staged a release
- * it creates `ready`, and this path unit starts the root-run update service. That runs the installed (root-owned)
+ * it writes `ready`, and this path unit starts the root-run update service (on a change, so root never has to
+ * remove the file in the agent's folder). That runs the installed (root-owned)
  * executable's `apply-update`, which copies the staged files out of the agent's reach and checks the signature
  * and the checksum again before it installs anything.
  */
@@ -36,7 +40,7 @@ export function updateUnits(installDir: string): { path: string; service: string
 Description=Printhub agent update trigger
 
 [Path]
-PathExists=${posix.join(LINUX_UPDATE_DIR, 'ready')}
+PathModified=${posix.join(LINUX_UPDATE_DIR, 'ready')}
 Unit=${UPDATE_SERVICE_UNIT}
 
 [Install]
@@ -81,7 +85,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=${opts.configDir}
-StateDirectory=printhub-agent
+StateDirectory=printhub-agent printhub-agent/update
 
 [Install]
 WantedBy=multi-user.target
@@ -127,17 +131,12 @@ export function linuxService(run: Exec, configPath: string): ServiceManager {
       // The config dir belongs to the service account (it writes status.json there); the config is 600.
       await mkdirp(configDir);
       await chown(configDir, user.uid, user.gid);
-      await writeConfigFile(plan.configPath, plan, (tmp) => chown(tmp, user.uid, user.gid));
+      await writeConfigFile(plan.configPath, plan, (tmp) => lchown(tmp, user.uid, user.gid));
       await writeFile(UNIT_FILE, systemdUnit({ installDir: LINUX_INSTALL_DIR, configDir, displayName: plan.displayName }), { mode: 0o644 });
       const units = updateUnits(LINUX_INSTALL_DIR);
       await writeFile(`/etc/systemd/system/${UPDATE_PATH_UNIT}`, units.path, { mode: 0o644 });
       await writeFile(`/etc/systemd/system/${UPDATE_SERVICE_UNIT}`, units.service, { mode: 0o644 });
       await must(run, 'systemctl', ['daemon-reload']);
-      // The update dir must exist (owned by the service account) for the path unit to watch it.
-      await mkdirp(LINUX_UPDATE_DIR);
-      await chown(LINUX_STATE_DIR, user.uid, user.gid);
-      await chown(LINUX_UPDATE_DIR, user.uid, user.gid);
-      await rm(posix.join(LINUX_UPDATE_DIR, 'ready'), { force: true });
       await must(run, 'systemctl', ['enable', '--now', UPDATE_PATH_UNIT]);
       await must(run, 'systemctl', opts.start === false ? ['enable', UNIT] : ['enable', '--now', UNIT]);
     },
@@ -150,7 +149,7 @@ export function linuxService(run: Exec, configPath: string): ServiceManager {
       if (!existsSync(`/etc/systemd/system/${UPDATE_PATH_UNIT}`)) {
         throw new Error('this install has no update service; run install from the new release once');
       }
-      await writeFile(posix.join(LINUX_UPDATE_DIR, 'ready'), '', { mode: 0o644 });
+      await writeFile(posix.join(LINUX_UPDATE_DIR, 'ready'), `${new Date().toISOString()}\n`, { mode: 0o644 });
     },
 
     async endUpdate() {},
