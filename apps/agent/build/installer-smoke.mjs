@@ -21,6 +21,18 @@ try {
   const { agent, key } = await hub.api('POST', '/api/admin/agents', { name: 'CI setup' });
   const connected = async () => (await hub.agent(agent.id))?.connected === true;
 
+  // Unattended with no key and nothing installed: the setup must stop with an error, not wait on a dialog.
+  const { PRINTHUB_AGENT_KEY: _, ...noKey } = process.env;
+  let refused = false;
+  try {
+    runSetup(setup, [...quiet, `/HUB=${hub.url}`, '/LOG=setup-0.log'], { env: noKey, timeoutMs: 60_000 });
+  } catch (err) {
+    if (/timed out/.test(err.message)) throw err;
+    refused = true;
+  }
+  if (!refused) throw new Error('the setup installed without a key');
+  console.log('setup without a key: refused');
+
   // The key goes in through the environment, as the setup documents: never as an argument.
   runSetup(setup, [...quiet, `/HUB=${hub.url}`, '/LOG=setup-1.log'], { env: { ...process.env, PRINTHUB_AGENT_KEY: key } });
   installed = true;
@@ -40,7 +52,7 @@ try {
 } catch (err) {
   console.error(`SETUP SMOKE TEST FAILED: ${err instanceof Error ? err.message : String(err)}`);
   dumpLogs();
-  for (const f of ['setup-1.log', 'setup-2.log']) if (existsSync(f)) console.error(sh('powershell', ['-Command', `Get-Content -Tail 60 ${f}`], { allowFail: true }));
+  for (const f of ['setup-0.log', 'setup-1.log', 'setup-2.log']) if (existsSync(f)) console.error(sh('powershell', ['-Command', `Get-Content -Tail 60 ${f}`], { allowFail: true }));
   console.error(sh('powershell', ['-Command', "Get-Process | Where-Object { $_.Name -match 'setup|printhub|unins|cmd' } | Format-Table Id,Name,StartTime -AutoSize | Out-String"], { allowFail: true }));
   process.exitCode = 1;
 } finally {

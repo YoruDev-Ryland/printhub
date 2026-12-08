@@ -113,7 +113,7 @@ begin
     Why := 'Enter the Printhub address.'
   else if (Hub <> '') and not ValidHub(Hub) then
     Why := 'The Printhub address must start with http:// or https:// (no spaces, quotes or % ^ & | < > !).'
-  else if (Key = '') and not HasConfig() then
+  else if (Key = '') and not HasConfig() and (GetEnv('PRINTHUB_AGENT_KEY') = '') then
     Why := 'Enter the agent key.'
   else if (Key <> '') and not ValidKey(Key) then
     Why := 'That is not an agent key: it starts with pha_ and is 47 characters long.'
@@ -132,7 +132,24 @@ begin
     ConnPage.Values[1] := Trim(ConnPage.Values[1]);
     Result := CheckConnection(ConnPage.Values[0], ConnPage.Values[1], Why);
     if not Result then
-      MsgBox(Why, mbError, MB_OK);
+      SuppressibleMsgBox(Why, mbError, MB_OK, IDOK);
+  end;
+end;
+
+{ Unattended (/SILENT, /VERYSILENT) nobody can answer the page above, so check its values here and stop
+  with exit code 1 instead of waiting on a dialog. The key comes from PRINTHUB_AGENT_KEY. }
+function InitializeSetup(): Boolean;
+var
+  Why: string;
+begin
+  Result := True;
+  if not WizardSilent() then
+    exit;
+  Result := CheckConnection(Trim(ExpandConstant('{param:HUB|}')), '', Why);
+  if not Result then
+  begin
+    Log('Setup cannot continue: ' + Why + ' (unattended, pass /HUB= and set PRINTHUB_AGENT_KEY)');
+    SuppressibleMsgBox(Why, mbError, MB_OK, IDOK);
   end;
 end;
 
