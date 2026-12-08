@@ -132,6 +132,7 @@ describe('Windows install: %ProgramData%\\Printhub Agent is locked before anythi
         steps.push(`write key ${file}`);
         expect(Object.keys(cfg)).toContain('agentKey');
       },
+      copyFile: async (a, b) => void steps.push(`copy ${a} -> ${b}`),
     };
     const config = 'C:\\ProgramData\\Printhub Agent\\agent.json';
     const svc = windowsService(run, config, { ProgramFiles: 'C:\\Program Files' }, fs);
@@ -200,6 +201,7 @@ describe('Windows install: %ProgramData%\\Printhub Agent is locked before anythi
       installFile: async (_src, d, name) => void steps.push(`copy ${d}\\${name}`),
       writeFile: async (p) => void steps.push(`write ${p}`),
       writeConfigFile: async (file) => void steps.push(`write key ${file}`),
+      copyFile: async (a, b) => void steps.push(`copy ${a} -> ${b}`),
     };
     const svc = windowsService(run, CONFIG, { ProgramFiles: 'C:\\Program Files' }, fs);
     const result = await svc
@@ -333,6 +335,10 @@ describe('install, uninstall and status always use the fixed per-OS config path'
       install: async (plan) => void calls.install.push(plan),
       uninstall: async (purge) => void calls.uninstall.push(purge),
       state: async () => 'running',
+      start: async () => {},
+      updateDir: '/var/lib/printhub-agent/update',
+      startUpdate: async () => {},
+      endUpdate: async () => {},
     };
     return { manager, calls };
   }

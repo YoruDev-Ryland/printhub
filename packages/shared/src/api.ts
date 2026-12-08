@@ -99,6 +99,22 @@ export interface AgentSummary {
   printerCount: number;
   /** Whether the agent announced the print feature; null while it is not connected. */
   canPrint: boolean | null;
+  /** Whether the agent can update itself (it announced the update feature); null while it is not connected. */
+  canUpdate: boolean | null;
+  /** Whether the hub updates it to new releases by itself. */
+  autoUpdate: boolean;
+  /** The newer release it can update to now, or null. */
+  updateTo: string | null;
+  /** Its last update since the hub started, or null. */
+  update: AgentUpdateView | null;
+}
+
+export interface AgentUpdateView {
+  state: 'updating' | 'updated' | 'failed';
+  version: string;
+  error?: string;
+  /** ISO 8601. */
+  at: string;
 }
 
 /** POST /api/admin/agents. `key` is shown once and cannot be retrieved again. */

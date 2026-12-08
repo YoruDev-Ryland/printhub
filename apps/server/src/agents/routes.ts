@@ -1,12 +1,16 @@
 import { open } from 'node:fs/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { AGENT_CLOSE, AGENT_FEATURE_PRINT, type AgentSummary } from '@printhub/shared';
+import { eq } from 'drizzle-orm';
+import { AGENT_CLOSE, AGENT_FEATURE_PRINT, AGENT_FEATURE_UPDATE, type AgentSummary, type AgentUpdateView } from '@printhub/shared';
+import { audit } from '../audit/log.js';
+import { agents } from '../db/schema.js';
 import { requireAdmin } from '../auth/guard.js';
 import { parse } from '../auth/routes.js';
 import { HttpError } from '../http-error.js';
 import { keepAlive, setMaxPayload } from '../live/socket-utils.js';
-import { agentForKey, createAgent, listLiveAgents, revokeAgent, rotateAgentKey, type AgentRow } from './registry.js';
+import { agentForKey, createAgent, listLiveAgents, liveAgent, revokeAgent, rotateAgentKey, type AgentRow } from './registry.js';
+import { UpdateUnavailableError } from './updates.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -16,6 +20,7 @@ declare module 'fastify' {
 }
 
 const createBody = z.object({ name: z.string().trim().min(1, 'name is required').max(100) });
+const patchBody = z.object({ autoUpdate: z.boolean() });
 
 type IdParams = { Params: { id: string } };
 
@@ -32,7 +37,11 @@ export async function requireAgent(req: FastifyRequest): Promise<AgentRow> {
 }
 
 /** `features`: what the connected agent announced; null while it is not connected. */
-function summary(row: AgentRow & { printerCount: number }, features: string[] | null): AgentSummary {
+function summary(
+  row: AgentRow & { printerCount: number },
+  features: string[] | null,
+  updates?: { updateTo: string | null; update: AgentUpdateView | null },
+): AgentSummary {
   return {
     id: row.id,
     name: row.name,
@@ -42,6 +51,10 @@ function summary(row: AgentRow & { printerCount: number }, features: string[] | 
     platform: row.lastPlatform,
     printerCount: row.printerCount,
     canPrint: features ? features.includes(AGENT_FEATURE_PRINT) : null,
+    canUpdate: features ? features.includes(AGENT_FEATURE_UPDATE) : null,
+    autoUpdate: row.autoUpdate,
+    updateTo: updates?.updateTo ?? null,
+    update: updates?.update ?? null,
   };
 }
 
@@ -52,8 +65,37 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
   // Admin API. Keys are returned once, at creation or rotation; never listed, logged or audited.
 
   app.get('/api/admin/agents', { preHandler: requireAdmin }, async (): Promise<AgentSummary[]> =>
-    listLiveAgents(db).map((a) => summary(a, app.agents.features(a.id))),
+    listLiveAgents(db).map((a) =>
+      summary(a, app.agents.features(a.id), { updateTo: app.agentUpdates.available(a.id), update: app.agentUpdates.view(a.id) }),
+    ),
   );
+
+  // Starts the update and answers at once; the agent list shows how it goes.
+  app.post<IdParams>('/api/admin/agents/:id/update', { preHandler: requireAdmin }, async (req, reply) => {
+    if (!liveAgent(db, req.params.id)) throw new HttpError(404, 'Agent not found');
+    let version: string;
+    try {
+      version = app.agentUpdates.check(req.params.id);
+    } catch (err) {
+      if (err instanceof UpdateUnavailableError) throw new HttpError(409, err.message);
+      throw err;
+    }
+    void app.agentUpdates.request(req.params.id, req.user!.id).catch((err: unknown) =>
+      req.log.warn({ agentId: req.params.id, err: err instanceof Error ? err.message : String(err) }, 'agent update failed'),
+    );
+    return reply.code(202).send({ version });
+  });
+
+  app.patch<IdParams>('/api/admin/agents/:id', { preHandler: requireAdmin }, async (req, reply) => {
+    const { autoUpdate } = parse(patchBody, req.body);
+    const row = liveAgent(db, req.params.id);
+    if (!row) throw new HttpError(404, 'Agent not found');
+    db.transaction((tx) => {
+      tx.update(agents).set({ autoUpdate }).where(eq(agents.id, row.id)).run();
+      audit(tx, { userId: req.user!.id, action: 'agent_auto_update_set', detail: { agentId: row.id, name: row.name, autoUpdate } });
+    });
+    return reply.code(204).send();
+  });
 
   app.post('/api/admin/agents', { preHandler: requireAdmin }, async (req, reply) => {
     const { name } = parse(createBody, req.body);

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { win32 } from 'node:path';
 import {
   ServiceError,
@@ -106,6 +106,28 @@ export function dataDirOwnerScript(dir: string): string {
   ].join('; ');
 }
 
+export const UPDATE_TASK = 'Printhub Agent Update';
+
+/** Single-quoted for PowerShell: ' doubles. */
+const psq = (s: string): string => `'${s.replace(/'/g, "''")}'`;
+
+/**
+ * The PowerShell that registers and starts the update task: `apply-update` as SYSTEM from a copy of the agent in
+ * the update dir. Task Scheduler runs it outside the service, so it survives WinSW stopping the agent (and the
+ * agent's executable can be replaced, as the copy is what runs).
+ */
+export function updateTaskScript(opts: { updater: string; updateDir: string; log: string }): string {
+  const args = `apply-update --dir "${opts.updateDir}" --log "${opts.log}"`;
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$a = New-ScheduledTaskAction -Execute ${psq(opts.updater)} -Argument ${psq(args)}`,
+    "$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest",
+    '$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)',
+    `Register-ScheduledTask -TaskName ${psq(UPDATE_TASK)} -Action $a -Principal $p -Settings $s -Force | Out-Null`,
+    `Start-ScheduledTask -TaskName ${psq(UPDATE_TASK)}`,
+  ].join('; ');
+}
+
 /** `20261204T101500Z`: a timestamp for a directory name. */
 const stamp = (d: Date): string => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 
@@ -121,6 +143,7 @@ export interface WindowsFs {
   installFile: typeof installFile;
   writeFile: (path: string, data: string) => Promise<void>;
   writeConfigFile: typeof writeConfigFile;
+  copyFile: (from: string, to: string) => Promise<void>;
 }
 
 const realFs: WindowsFs = {
@@ -133,6 +156,7 @@ const realFs: WindowsFs = {
   installFile,
   writeFile: (path, data) => writeFile(path, data),
   writeConfigFile,
+  copyFile: (from, to) => copyFile(from, to),
 };
 
 /**
@@ -151,6 +175,9 @@ export function windowsService(
   const dataDir = win32.dirname(configPath);
   const logDir = win32.join(dataDir, 'logs');
   const wrapper = win32.join(installDir, `${SERVICE_ID}.exe`);
+  const updateDir = win32.join(dataDir, 'update');
+  const updater = win32.join(updateDir, 'updater.exe');
+  const powershell = (script: string) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]);
 
   const exists = async (): Promise<boolean> => (await run('sc.exe', ['query', SERVICE_ID])).code === 0;
 
@@ -214,7 +241,9 @@ export function windowsService(
     // `net session` succeeds only in an elevated process.
     isPrivileged: async () => (await run('net', ['session'])).code === 0,
 
-    async install(plan: InstallPlan) {
+    updateDir,
+
+    async install(plan: InstallPlan, opts: { start?: boolean } = {}) {
       const winsw = win32.join(win32.dirname(plan.executable), winswAsset());
       const licence = win32.join(win32.dirname(plan.executable), WINSW_LICENSE);
       if (!fs.existsSync(winsw)) throw new ServiceError(`${winswAsset()} is missing next to ${plan.executable}; extract the whole zip`);
@@ -242,11 +271,28 @@ export function windowsService(
       );
       // The old service may still be "marked for deletion" for a moment.
       await retry(() => must(run, wrapper, ['install']));
+      if (opts.start !== false) await must(run, wrapper, ['start']);
+    },
+
+    async start() {
       await must(run, wrapper, ['start']);
+    },
+
+    async startUpdate() {
+      await fs.mkdirp(updateDir);
+      await fs.copyFile(win32.join(installDir, 'printhub-agent.exe'), updater);
+      const r = await powershell(updateTaskScript({ updater, updateDir, log: win32.join(logDir, 'update.log') }));
+      if (r.code !== 0) throw new ServiceError(`cannot start the update task: ${(r.stderr || r.stdout).trim().split('\n').slice(-2).join(' ')}`);
+    },
+
+    async endUpdate() {
+      await powershell(`Unregister-ScheduledTask -TaskName ${psq(UPDATE_TASK)} -Confirm:$false -ErrorAction SilentlyContinue`);
+      await rm(updater, { force: true }).catch(() => {});
     },
 
     async uninstall(purge: boolean) {
       await remove();
+      await powershell(`Unregister-ScheduledTask -TaskName ${psq(UPDATE_TASK)} -Confirm:$false -ErrorAction SilentlyContinue`);
       await rm(installDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
       if (purge) await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
     },

@@ -52,6 +52,7 @@ All settings are environment variables, read from `.env`:
 | `PRINTHUB_MAX_UPLOAD_MB` | `1024` | Largest sliced file a user can upload, in MB. |
 | `PRINTHUB_GO2RTC_URL` | set by `compose.yaml` | The camera relay's API, for printers the hub drives itself. |
 | `PRINTHUB_FFMPEG` | `ffmpeg` | The ffmpeg program for timelapse videos (included in the image). |
+| `PRINTHUB_AGENT_UPDATES` | Printhub's latest GitHub release | Where the hub looks for signed agent releases (a folder URL ending in `/` that holds `agent-manifest.json`), or `off`. |
 | `PRINTHUB_DATA_DIR` | `/data` | Database, uploaded files, timelapses and backups. |
 
 ## Reaching Printhub over Tailscale
@@ -89,9 +90,10 @@ Printhub can be served at, say, `https://printhub.example.com` through Traefik, 
 
 Printers on the Docker host's own LAN can be driven by the hub itself (**This server (built-in)**). Printers anywhere else go through the **Printhub agent**: one executable on a PC on the printers' LAN, installed as an OS service. It runs the printer drivers and a camera relay, keeps one outbound connection to the hub, and opens no ports. Printer secrets reach it in memory only; on disk it keeps just the hub address and its key. While the hub is unreachable it keeps running its printers and reports what happened when it reconnects.
 
-1. In Printhub, open **Settings → Agents → Create agent**, name it after the PC and copy the key (`pha_…`, shown once). The page also shows the install command for each OS, ready to copy.
-2. Download the zip for the PC from the [Releases](https://github.com/YoruDev-Ryland/printhub/releases): `printhub-agent-windows-x64`, `-linux-x64`, `-linux-arm64`, `-macos-arm64` or `-macos-x64`. Extract the whole zip (on macOS, with `unzip` in Terminal).
-3. Install, as administrator or root:
+1. In Printhub, open **Settings → Agents → Add agent**, name it after the PC and copy the key (`pha_…`, shown once). The page also shows the install command for each OS, ready to copy.
+2. **Windows:** download `printhub-agent-windows-x64-setup.exe` from the [Releases](https://github.com/YoruDev-Ryland/printhub/releases) and run it. It asks for the hub's address and the key. The setup isn't code-signed, so Windows may say it protected your PC: choose **More info → Run anyway**.
+
+   **Linux and macOS** (or Windows without the setup): download the zip for the PC (`printhub-agent-linux-x64`, `-linux-arm64`, `-macos-arm64`, `-macos-x64` or `-windows-x64`) and extract all of it (on macOS, with `unzip` in Terminal). Then install as root or administrator. `install` asks for the address and the key if you leave them out:
 
    ```sh
    sudo ./printhub-agent install --hub <hub address> --key <key> --name "Workshop PC"
@@ -99,8 +101,20 @@ Printers on the Docker host's own LAN can be driven by the hub itself (**This se
    .\printhub-agent.exe install --hub <hub address> --key <key> --name "Workshop PC"
    ```
 
-   The service starts at boot and restarts within 5 seconds if it stops. To update, run the same command from a newer zip.
-4. Add printers under **Settings → Printers → Add printer** and pick the agent under **Connected through**.
+   The service starts at boot and restarts within 5 seconds if it stops.
+3. Add printers under **Settings → Printers → Add printer** and pick the agent under **Connected through**.
+
+**Updates.** Agents update themselves. The hub looks for a new release every hour, and **Settings → Agents** shows an **Update to …** button next to any agent with a newer release. With **Auto-update** on (the default), the hub updates an agent on its own, but only while none of that agent's printers is printing or paused. A print running on the printer keeps going during an update: the agent is gone for a few seconds, and so is its camera.
+
+Every release carries `agent-manifest.json`, which lists each zip's SHA-256, and an Ed25519 signature of that manifest. The signing key stays offline with the maintainer. An agent installs only a release that is:
+
+- signed by a key built into it,
+- newer than the version it runs,
+- the zip whose checksum the manifest lists.
+
+The OS's service manager runs the update as administrator or root, outside the agent itself. It checks all of the above again, installs the new version with the same settings, and puts the old version back if the new one does not keep running.
+
+Agents older than 0.3.0 can't update themselves. Run the setup, or `install` from a newer zip, once on those PCs. Leave the address and key empty to keep the ones it has. After that, updates come from the hub.
 
 `printhub-agent status` shows whether the agent runs and when it last reached the hub. Logs are in `journalctl -u printhub-agent` (Linux), `/Library/Logs/Printhub Agent/` (macOS) or `%ProgramData%\Printhub Agent\logs\` (Windows). `printhub-agent uninstall [--purge]` removes it. The PC only needs to reach the hub's address: no subnet routes, no open ports.
 
@@ -157,7 +171,9 @@ Build the agent for the machine you're on with `npm -w @printhub/agent run build
 
 ## Releases
 
-GitHub Actions builds a multi-arch (amd64, arm64) image on every push to `main` and on `v*` tags, and publishes it to `ghcr.io/<owner>/printhub`. The agent workflow builds and smoke-tests the agent as an OS service on Windows x64, Linux x64 and arm64, and macOS arm64 and x64, and attaches the zips to the release on `v*` tags.
+GitHub Actions builds a multi-arch (amd64, arm64) image on every push to `main` and on `v*` tags, and publishes it to `ghcr.io/<owner>/printhub`. The agent workflow builds and smoke-tests the agent as an OS service on Windows x64, Linux x64 and arm64, and macOS arm64 and x64. On each of them it also updates a throwaway build to another one, signed with a throwaway key, the way the hub updates agents. On Windows it builds and tests the setup. On `v*` tags it attaches the zips and the setup to the release.
+
+Once those are attached, the maintainer signs the release: `node apps/agent/build/sign-release.mjs vX.Y.Z` (the key lives in `~/.config/printhub/agent-release-key.pem`, never in the repository). Hubs offer only signed releases. To add a new key, put it in `AGENT_RELEASE_KEYS` (`packages/shared/src/agent-release.ts`) and ship a release signed with the old key before you retire it.
 
 ## Licence
 

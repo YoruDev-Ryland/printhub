@@ -21,6 +21,7 @@ import { EventBus } from './bus/event-bus.js';
 import type { DriverFactory } from '@printhub/drivers';
 import { DriverManager, type RemoteDriverFactory } from './core/driver-manager.js';
 import { AgentHub } from './agents/hub.js';
+import { AgentUpdates } from './agents/updates.js';
 import { RemotePrinter } from './agents/remote-printer.js';
 import { TempHistory } from './telemetry/temp-history.js';
 import { HotendLog } from './telemetry/hotend-log.js';
@@ -145,6 +146,9 @@ export async function buildApp(deps: {
   app.decorate('bus', bus);
   app.decorate('drivers', drivers);
   app.decorate('agents', agents);
+  const agentUpdates = new AgentUpdates({ db, hub: agents, log: app.log, url: config.agentUpdatesUrl, extraKey: config.agentReleaseKey });
+  app.decorate('agentUpdates', agentUpdates);
+  agentUpdates.start();
   const temps = new TempHistory(bus);
   app.decorate('temps', temps);
   const hotends = new HotendLog(db, bus);
@@ -221,6 +225,7 @@ export async function buildApp(deps: {
     await agents.close();
   });
   app.addHook('onClose', async () => {
+    agentUpdates.stop();
     capture.stop();
     await renderer.stop();
     queue.stop();
@@ -319,6 +324,7 @@ declare module 'fastify' {
     bus: EventBus;
     drivers: DriverManager;
     agents: AgentHub;
+    agentUpdates: AgentUpdates;
     temps: TempHistory;
     hotends: HotendLog;
     starts: PendingStarts;

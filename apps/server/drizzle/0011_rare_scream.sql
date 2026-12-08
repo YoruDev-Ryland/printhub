@@ -1,0 +1,1 @@
+ALTER TABLE `agents` ADD `auto_update` integer DEFAULT true NOT NULL;

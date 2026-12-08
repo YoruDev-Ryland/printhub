@@ -20,6 +20,10 @@ const agent = (id: string, name: string, o: Partial<AgentSummary> = {}): AgentSu
   platform: null,
   printerCount: 0,
   canPrint: null,
+  canUpdate: null,
+  autoUpdate: true,
+  updateTo: null,
+  update: null,
   ...o,
 });
 
@@ -443,6 +447,44 @@ describe('Agents page', () => {
     // Radix Tabs mark the selected trigger data-state="active" (ToggleGroup uses "on"): the CSS must style both.
     const css = readFileSync(resolve(__dirname, '../src/styles/base.css'), 'utf8');
     expect(css).toMatch(/\.seg-item\[data-state='active'\]/);
+  });
+
+  it('updates an agent to a newer release, and switches automatic updates', async () => {
+    const pc = agent('a1', 'Workshop PC', { connected: true, version: '0.3.0', canUpdate: true, updateTo: '0.3.1' });
+    const { calls } = mock([pc], {
+      'POST /api/admin/agents/a1/update': () => ({ status: 202, body: { version: '0.3.1' } }),
+      'PATCH /api/admin/agents/a1': () => ({ status: 204 }),
+    });
+    renderApp('/settings/agents');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Update Workshop PC to 0.3.1' }));
+    await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/admin/agents/a1/update')).toBe(true));
+    const auto = screen.getByRole('checkbox', { name: 'Auto-update' });
+    expect(auto).toBeChecked();
+    await user.click(auto);
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ autoUpdate: false }));
+  });
+
+  it('says why an update failed, and that an older agent needs the setup once', async () => {
+    mock([
+      agent('a1', 'Workshop PC', {
+        connected: true,
+        version: '0.3.0',
+        canUpdate: true,
+        update: { state: 'failed', version: '0.3.1', error: 'the new version did not keep running', at: '2026-12-08T12:00:00Z' },
+      }),
+      agent('a2', 'Garage PC', { connected: true, version: '0.2.0', canUpdate: false }),
+    ]);
+    renderApp('/settings/agents');
+    expect(await screen.findByText('Update to 0.3.1 failed: the new version did not keep running')).toBeInTheDocument();
+    expect(screen.getByText(/Run the latest setup on this PC once/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Update / })).not.toBeInTheDocument();
+  });
+
+  it('points Windows users at the setup, with this hub’s address to paste', async () => {
+    const { dialog } = await openNewKey();
+    expect(within(dialog).getByText(/printhub-agent-windows-x64-setup\.exe/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Copy this hub’s address' })).toBeInTheDocument();
   });
 
   describe('copying on a plain-HTTP hub (no Clipboard API)', () => {

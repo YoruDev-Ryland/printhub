@@ -44,6 +44,9 @@ export interface CommandDeps {
   execPath: string;
   out: (s: string) => void;
   err: (s: string) => void;
+  env: NodeJS.ProcessEnv;
+  /** Asks the person at the terminal; null when nobody is there (not a terminal). */
+  prompt: (question: string, opts: { secret: boolean }) => Promise<string | null>;
 }
 
 function withDefaults(deps: Partial<CommandDeps>): CommandDeps & { config: string } {
@@ -62,7 +65,33 @@ function withDefaults(deps: Partial<CommandDeps>): CommandDeps & { config: strin
     execPath: deps.execPath ?? process.execPath,
     out: deps.out ?? ((s) => process.stdout.write(s)),
     err: deps.err ?? ((s) => process.stderr.write(s)),
+    env: deps.env ?? process.env,
+    prompt: deps.prompt ?? terminalPrompt,
   };
+}
+
+/** Asks on the terminal; the answer to a secret question is not echoed. null when stdin is not a terminal. */
+export async function terminalPrompt(question: string, opts: { secret: boolean }): Promise<string | null> {
+  if (!process.stdin.isTTY) return null;
+  const { createInterface } = await import('node:readline');
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  if (opts.secret) {
+    // Echo nothing while the key is typed or pasted.
+    const r = rl as unknown as { _writeToOutput: (s: string) => void; output: NodeJS.WritableStream };
+    let asked = false;
+    r._writeToOutput = (s: string) => {
+      if (!asked) {
+        asked = true;
+        r.output.write(s);
+      }
+    };
+  }
+  try {
+    return await new Promise<string>((resolve) => rl.question(question, (a) => resolve(a.trim())));
+  } finally {
+    if (opts.secret) process.stdout.write('\n');
+    rl.close();
+  }
 }
 
 /** `--config` is refused by install, uninstall and status: true (after printing why) when it was given. */
@@ -85,30 +114,52 @@ export function healthUrl(hubUrl: string): string {
   return u.toString();
 }
 
+/** zod's messages name the field and the rule, never the value. */
+const issueText = (issues: { path: PropertyKey[]; message: string }[]): string =>
+  issues.map((i) => `--${i.path[0] === 'hubUrl' ? 'hub' : 'key'}: ${i.message}`).join('; ');
+
 /**
- * `install --hub <url> --key <pha_…> [--name <display>]`: needs admin/root (else 77). Checks the hub is
- * reachable (warns and continues if not), copies this executable and go2rtc into the install dir, writes the
- * config and registers and starts the service. Re-running it with a newer zip updates in place.
+ * `install [--hub <url>] [--key <pha_…>] [--name <display>]`: needs admin/root (else 77). The key can also come
+ * from PRINTHUB_AGENT_KEY (the Windows setup passes it that way, off the command line). What is not given is
+ * taken from the installed config (an update) or asked for on the terminal. Checks the hub is reachable (warns
+ * and continues if not), copies this executable and go2rtc into the install dir, writes the config and registers
+ * and starts the service. Re-running it with a newer zip updates in place.
  */
 export async function installCommand(args: string[], partial: Partial<CommandDeps> = {}): Promise<number> {
   const d = withDefaults(partial);
   if (refuseConfigFlag('install', args, d)) return EXIT_USAGE;
-  const hubUrl = flag(args, 'hub');
-  const agentKey = flag(args, 'key');
-  const name = flag(args, 'name');
+  let hubUrl = flag(args, 'hub');
+  let agentKey = flag(args, 'key') ?? (d.env.PRINTHUB_AGENT_KEY || undefined);
+  let name = flag(args, 'name');
+  // What was given must be valid before anything else happens.
+  const given = AgentConfigSchema.partial().safeParse({ hubUrl, agentKey });
+  if (!given.success) {
+    d.err(`printhub-agent install: ${issueText(given.error.issues)}\n`);
+    return EXIT_USAGE;
+  }
+  if (!(await d.isPrivileged())) {
+    d.err(`${d.manager.privilegeHint}\n`);
+    return EXIT_NOPERM;
+  }
+  if (!hubUrl || !agentKey) {
+    const installed = await loadConfig(d.config).catch(() => null);
+    if (installed) {
+      hubUrl ??= installed.hubUrl;
+      agentKey ??= installed.agentKey;
+      name ??= installed.name;
+      d.out(`Keeping the installed ${flag(args, 'hub') ? 'key' : flag(args, 'key') ? 'hub' : 'hub and key'} (${d.config})\n`);
+    }
+  }
+  if (!hubUrl) hubUrl = (await d.prompt('Printhub address (e.g. https://printhub.example.com): ', { secret: false })) || undefined;
+  if (!agentKey && hubUrl) agentKey = (await d.prompt('Agent key (pha_…, from Admin > Agents; not shown as you type): ', { secret: true })) || undefined;
   if (!hubUrl || !agentKey) {
     d.err('printhub-agent install: --hub <url> and --key <pha_…> are required\n');
     return EXIT_USAGE;
   }
   const parsed = AgentConfigSchema.safeParse({ hubUrl, agentKey });
   if (!parsed.success) {
-    // zod's messages name the field and the rule, never the value
-    d.err(`printhub-agent install: ${parsed.error.issues.map((i) => `--${i.path[0] === 'hubUrl' ? 'hub' : 'key'}: ${i.message}`).join('; ')}\n`);
+    d.err(`printhub-agent install: ${issueText(parsed.error.issues)}\n`);
     return EXIT_USAGE;
-  }
-  if (!(await d.isPrivileged())) {
-    d.err(`${d.manager.privilegeHint}\n`);
-    return EXIT_NOPERM;
   }
   if (!d.isSea) {
     d.err('printhub-agent install: run this from the packaged executable (the release zip), not from source\n');
@@ -131,7 +182,8 @@ export async function installCommand(args: string[], partial: Partial<CommandDep
 
   try {
     await d.manager.install({
-      ...parsed.data,
+      hubUrl: parsed.data.hubUrl,
+      agentKey: parsed.data.agentKey,
       ...(name ? { displayName: name } : {}),
       executable: d.execPath,
       go2rtc,

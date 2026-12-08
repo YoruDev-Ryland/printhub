@@ -162,6 +162,9 @@ export const endpoints = {
   rotateAgentKey: (agentId: string) =>
     api<{ key: string }>(`/api/admin/agents/${enc(agentId)}/rotate-key`, { method: 'POST' }),
   deleteAgent: (agentId: string) => api<null>(`/api/admin/agents/${enc(agentId)}`, { method: 'DELETE' }),
+  updateAgent: (agentId: string) => api<{ version: string }>(`/api/admin/agents/${enc(agentId)}/update`, { method: 'POST' }),
+  setAgentAutoUpdate: (agentId: string, autoUpdate: boolean) =>
+    api<null>(`/api/admin/agents/${enc(agentId)}`, { method: 'PATCH', body: { autoUpdate } }),
 
   /** The caller's own uploaded files, newest first. */
   files: () => api<FileSummary[]>('/api/files'),

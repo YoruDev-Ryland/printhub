@@ -4,6 +4,7 @@ import {
   AGENT_CLOSE,
   AGENT_FEATURE_MISSED,
   AGENT_FEATURE_PRINT,
+  AGENT_FEATURE_UPDATE,
   AgentToHubSchema,
   FRAME_ERROR_FFMPEG_MISSING,
   PRINT_ERROR_FILE_DAMAGED,
@@ -11,6 +12,7 @@ import {
   type AgentToHub,
   type HubToAgent,
   type PrintStartParams,
+  type SignedManifest,
 } from '@printhub/shared';
 import { CommandStateError, PrintStartError, UnsupportedCommandError, type DriverCommand } from '@printhub/drivers';
 import type { EventBus } from '../bus/event-bus.js';
@@ -46,6 +48,9 @@ const CANNOT_START = "This printer can't start prints from Printhub";
  * answer. A `printSent` may be on its way: the job must not be ended as "nothing reached the printer" before it.
  */
 const PRINT_ABORT_GRACE_MS = 10_000;
+
+/** How long an agent may take to download and stage an update. */
+const UPDATE_TIMEOUT_MS = 20 * 60_000;
 
 const DEFAULT_TIMINGS: AgentHubTimings = {
   helloTimeoutMs: 10_000,
@@ -104,6 +109,9 @@ interface Connection {
   ffmpeg?: boolean;
   /** `features` from the agent's hello: empty for an agent that did not say (older agents). */
   features: string[];
+  /** `version` and `platform` from the agent's hello. */
+  version?: string;
+  platform?: string;
 }
 
 interface PendingStream {
@@ -149,6 +157,44 @@ export class AgentHub implements AgentLink {
 
   isConnected(agentId: string): boolean {
     return this.conns.has(agentId);
+  }
+
+  /** Told when a connecting agent reports how its last update ended (hello's `lastUpdate`). */
+  onLastUpdate: ((agentId: string, result: { version: string; ok: boolean; error?: string }) => void) | null = null;
+
+  /** What the connected agent said in its hello; null when it is not connected. */
+  connection(agentId: string): { version: string; platform: string; features: string[] } | null {
+    const c = this.conns.get(agentId);
+    return c ? { version: c.version ?? '', platform: c.platform ?? '', features: c.features } : null;
+  }
+
+  /** The agent's printers that are printing or paused (an update restarts the agent: wait for those). */
+  busyPrinters(agentId: string): number {
+    let n = 0;
+    for (const p of this.printers.get(agentId)?.values() ?? []) {
+      const state = p.snapshot().state;
+      if (state === 'printing' || state === 'paused') n++;
+    }
+    return n;
+  }
+
+  /**
+   * Asks the agent to update to the signed release. Resolves once the agent has checked and downloaded it and
+   * handed it to its OS (it restarts on the new version shortly after); rejects with the agent's reason.
+   */
+  async update(agentId: string, release: SignedManifest): Promise<void> {
+    const conn = this.conns.get(agentId);
+    if (!conn) throw new CommandStateError(`${this.agentName(agentId)} agent is not connected`);
+    if (!conn.features.includes(AGENT_FEATURE_UPDATE)) throw new CommandStateError('This agent cannot update itself; run the new setup on its PC once');
+    const reply = await this.request(
+      conn,
+      'result',
+      { type: 'update', reqId: randomUUID(), release },
+      UPDATE_TIMEOUT_MS,
+      () => new CommandStateError('The agent did not finish downloading the update in time'),
+      () => new CommandStateError('The agent disconnected during the update'),
+    );
+    if (reply.type === 'result' && !reply.ok) throw new CommandStateError(reply.error.message);
   }
 
   /** The features the connected agent announced in its hello; null when it is not connected. */
@@ -454,6 +500,8 @@ export class AgentHub implements AgentLink {
     const old = this.conns.get(conn.agentId);
     conn.ffmpeg = hello.ffmpeg;
     conn.features = hello.features ?? [];
+    conn.version = hello.version;
+    conn.platform = hello.platform;
     this.conns.set(conn.agentId, conn);
     old?.socket.close(AGENT_CLOSE.replaced, 'replaced by a newer connection');
     recordAgentSeen(this.db, conn.agentId, { version: hello.version, platform: hello.platform });
@@ -461,6 +509,7 @@ export class AgentHub implements AgentLink {
     const printers = [...(this.printers.get(conn.agentId)?.values() ?? [])];
     this.sendOn(conn, { type: 'welcome', agentId: conn.agentId, printers: printers.map((p) => p.assignment), features: [AGENT_FEATURE_MISSED] });
     for (const p of printers) p.agentConnected();
+    if (hello.lastUpdate) this.onLastUpdate?.(conn.agentId, hello.lastUpdate);
   }
 
   private dispatch(conn: Connection, msg: AgentToHub): void {

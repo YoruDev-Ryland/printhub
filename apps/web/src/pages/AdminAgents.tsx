@@ -41,6 +41,62 @@ function AgentStatus({ agent }: { agent: AgentSummary }) {
   );
 }
 
+/**
+ * The version, and below it how updating stands: running, failed (with why), the button for a newer release, or
+ * a note that this agent predates self-updating.
+ */
+function AgentVersion({ agent, onError }: { agent: AgentSummary; onError: (m: string | null) => void }) {
+  const queryClient = useQueryClient();
+  const update = useMutation({
+    mutationFn: () => endpoints.updateAgent(agent.id),
+    onMutate: () => onError(null),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.agents }),
+    onError: (e) => onError(e.message),
+  });
+  const u = agent.update;
+  let below: ReactNode = null;
+  if (u?.state === 'updating' || update.isPending) {
+    below = <span className="cell-note" role="status">Updating to {u?.version ?? agent.updateTo}…</span>;
+  } else if (agent.updateTo && agent.connected) {
+    below = (
+      <button type="button" className="btn btn-sm agent-update-btn" onClick={() => update.mutate()} aria-label={`Update ${agent.name} to ${agent.updateTo}`}>
+        Update to {agent.updateTo}
+      </button>
+    );
+  } else if (u?.state === 'failed') {
+    below = (
+      <span className="cell-note agent-update-failed">
+        Update to {u.version} failed: {u.error ?? 'unknown error'}
+      </span>
+    );
+  } else if (agent.connected && agent.canUpdate === false) {
+    below = <span className="cell-note">Run the latest setup on this PC once to turn on updates from here</span>;
+  }
+  return (
+    <div className="agent-version">
+      <span className="mono">{agent.version ?? '—'}</span>
+      {below}
+    </div>
+  );
+}
+
+function AutoUpdate({ agent, onError }: { agent: AgentSummary; onError: (m: string | null) => void }) {
+  const queryClient = useQueryClient();
+  const set = useMutation({
+    mutationFn: (on: boolean) => endpoints.setAgentAutoUpdate(agent.id, on),
+    onMutate: () => onError(null),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: queryKeys.agents }),
+    onError: (e) => onError(e.message),
+  });
+  const checked = set.isPending ? set.variables : agent.autoUpdate;
+  return (
+    <label className="check check-inline" title="Installs new releases by itself once none of its printers is printing">
+      <input type="checkbox" checked={checked} disabled={set.isPending} onChange={(e) => set.mutate(e.target.checked)} />
+      <span className="check-text">Auto-update</span>
+    </label>
+  );
+}
+
 /* ---------- install steps ---------- */
 
 /** Single-quoted for PowerShell: ' doubles. */
@@ -53,7 +109,6 @@ type Os = 'windows' | 'linux' | 'macos';
 export function installCommand(os: Os, hub: string, key: string, name: string): string {
   if (os === 'windows') {
     return [
-      'cd $HOME\\Downloads\\printhub-agent-windows-x64',
       `.\\printhub-agent.exe install --hub ${hub} --key ${key} --name ${psQuote(name)}`,
     ].join('\n');
   }
@@ -68,8 +123,8 @@ const OS_STEPS: Record<Os, { label: string; steps: string[] }> = {
   windows: {
     label: 'Windows',
     steps: [
-      'Download printhub-agent-windows-x64.zip from the project’s GitHub Releases and extract the whole zip.',
-      'Open PowerShell with Run as administrator, then run:',
+      'Download printhub-agent-windows-x64-setup.exe from the project’s GitHub Releases and run it. If Windows says it protected your PC, choose More info, then Run anyway.',
+      'When the setup asks, paste this hub’s address and the agent key above. Or, without the setup: extract printhub-agent-windows-x64.zip, open PowerShell with Run as administrator in that folder, and run:',
     ],
   },
   linux: {
@@ -191,6 +246,12 @@ function KeyReveal({ agentName, agentKey }: { agentName: string; agentKey: strin
           const cmd = installCommand(os, hub, agentKey, agentName);
           return (
             <Tabs.Content key={os} value={os} className="os-pane">
+              {os === 'windows' && (
+                <div className="hub-address">
+                  <span className="field-label">This hub’s address</span>
+                  <CommandBlock cmd={hub} label="Copy this hub’s address" />
+                </div>
+              )}
               <ol className="steps">
                 {OS_STEPS[os].steps.map((s) => (
                   <li key={s}>{s}</li>
@@ -322,7 +383,9 @@ function AgentRow({ agent, onError }: { agent: AgentSummary; onError: (m: string
         <AgentStatus agent={agent} />
       </td>
       <td className="col-joined num">{agent.connected ? 'now' : lastSeen(agent.lastSeenAt)}</td>
-      <td className="col-meta mono">{agent.version ?? '—'}</td>
+      <td className="col-meta">
+        <AgentVersion agent={agent} onError={onError} />
+      </td>
       <td className="col-meta mono">{agent.platform ?? '—'}</td>
       <td className="num col-count">
         {agent.printerCount}
@@ -330,6 +393,7 @@ function AgentRow({ agent, onError }: { agent: AgentSummary; onError: (m: string
       </td>
       <td className="col-act">
         <div className="row-acts">
+          <AutoUpdate agent={agent} onError={onError} />
           <button
             type="button"
             className="btn btn-sm"

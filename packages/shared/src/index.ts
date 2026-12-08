@@ -13,3 +13,4 @@ export * from './history.js';
 export * from './timelapse.js';
 export * from './maintenance.js';
 export * from './hotend.js';
+export * from './agent-release.js';

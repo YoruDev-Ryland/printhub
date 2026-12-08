@@ -31,7 +31,17 @@ export interface Config {
   maxUploadMb: number;
   /** The ffmpeg binary used to assemble timelapses (PRINTHUB_FFMPEG). */
   ffmpeg: string;
+  /**
+   * Where signed agent releases are fetched from (PRINTHUB_AGENT_UPDATES): a folder URL holding agent-manifest.json
+   * and its .sig. Defaults to Printhub's latest GitHub release; null (`off`) turns agent updates off.
+   */
+  agentUpdatesUrl: string | null;
+  /** One more trusted release key (PRINTHUB_AGENT_RELEASE_KEY, raw Ed25519 base64): for testing updates. */
+  agentReleaseKey: string | null;
 }
+
+/** Printhub's latest GitHub release, where agent-manifest.json is published. */
+export const DEFAULT_AGENT_UPDATES_URL = 'https://github.com/YoruDev-Ryland/printhub/releases/latest/download/';
 
 const boolish = z
   .enum(['true', 'false'])
@@ -108,6 +118,21 @@ const envSchema = z.object({
     .refine((v) => v === null || /^https?:\/\/[^/?#\s]+(\/[^?#\s]*)?$/i.test(v), {
       message: 'PRINTHUB_PUBLIC_URL must be the address people open Printhub at, such as https://printhub.example.ts.net',
     }),
+  PRINTHUB_AGENT_UPDATES: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === '' ? DEFAULT_AGENT_UPDATES_URL : v.trim()))
+    .refine((v) => v === 'off' || /^https?:\/\/[^?#\s]+\/$/i.test(v), {
+      message: 'PRINTHUB_AGENT_UPDATES must be off or an http(s) URL ending in / (the folder holding agent-manifest.json)',
+    })
+    .transform((v) => (v === 'off' ? null : v)),
+  PRINTHUB_AGENT_RELEASE_KEY: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() !== '' ? v.trim() : null))
+    .refine((v) => v === null || /^[A-Za-z0-9+/]{43}=$/.test(v), {
+      message: 'PRINTHUB_AGENT_RELEASE_KEY must be a raw Ed25519 public key in base64',
+    }),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -138,6 +163,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     trustedProxies: e.PRINTHUB_TRUSTED_PROXIES,
     publicUrl: e.PRINTHUB_PUBLIC_URL === null ? null : e.PRINTHUB_PUBLIC_URL.replace(/\/+$/, ''),
     maxUploadBytes: e.PRINTHUB_MAX_UPLOAD_MB * 1024 * 1024,
+    agentUpdatesUrl: e.PRINTHUB_AGENT_UPDATES,
+    agentReleaseKey: e.PRINTHUB_AGENT_RELEASE_KEY,
     maxUploadMb: e.PRINTHUB_MAX_UPLOAD_MB,
     ffmpeg: e.PRINTHUB_FFMPEG,
     go2rtcUrl: e.PRINTHUB_GO2RTC_URL === null ? null : e.PRINTHUB_GO2RTC_URL.replace(/\/+$/, ''),

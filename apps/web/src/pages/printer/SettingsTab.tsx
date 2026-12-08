@@ -214,7 +214,7 @@ function SettingsForm({
               value={agentId}
               options={connectedThroughOptions(
                 // Keep the current agent listed even before (or if) the agent list loads.
-                agents.data ?? (view.agent ? [{ ...view.agent, connected: false, lastSeenAt: null, version: null, platform: null, printerCount: 0 }] : []),
+                agents.data ?? (view.agent ? [{ ...view.agent, connected: false, lastSeenAt: null, version: null, platform: null, printerCount: 0, canUpdate: null, autoUpdate: true, updateTo: null, update: null }] : []),
               )}
               disabled={busy}
               onChange={setAgentId}

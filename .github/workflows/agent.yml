@@ -1,6 +1,8 @@
 name: agent
 # Builds the Printhub agent executable on every OS it ships for, installs it as a service against a real hub,
-# kills it and checks the service manager brings it back. On v* tags the zips are attached to the release.
+# kills it and checks the service manager brings it back, and updates a throwaway build to another one the way
+# the hub updates agents. On Windows it also builds and tests the setup. On v* tags the zips and the setup are
+# attached to the release; the maintainer then signs the release's manifest (build/sign-release.mjs).
 # Runs on pull requests that touch the agent or what it builds on, on v* tags, and by hand (Actions > agent > Run workflow).
 on:
   pull_request:
@@ -75,10 +77,38 @@ jobs:
         run: npm run build -w @printhub/shared -w @printhub/drivers -w @printhub/server
       - name: Service smoke test (install, kill, restart, uninstall)
         run: node apps/agent/build/service-smoke.mjs
+      - name: Build the Windows setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $version = node -p "require('./apps/agent/package.json').version"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DDistDir=$PWD\apps\agent\dist" "/DAppVersion=$version" "/O$PWD\apps\agent\dist" apps\agent\installer\printhub-agent.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Setup smoke test (install, update in place, uninstall)
+        if: runner.os == 'Windows'
+        run: node apps/agent/build/installer-smoke.mjs apps/agent/dist/printhub-agent-windows-x64-setup.exe
+      - name: Update smoke test (two throwaway builds trusting a throwaway key)
+        shell: bash
+        run: |
+          key="$RUNNER_TEMP/update-test-key"
+          node -e '
+            const { generateKeyPairSync } = require("node:crypto");
+            const fs = require("node:fs");
+            const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+            fs.writeFileSync(process.argv[1] + ".pem", privateKey.export({ type: "pkcs8", format: "pem" }));
+            fs.writeFileSync(process.argv[1] + ".pub.txt", publicKey.export({ type: "spki", format: "der" }).subarray(12).toString("base64"));
+          ' "$key"
+          pub=$(cat "$key.pub.txt")
+          npm -w @printhub/agent run build:exe -- --build-version 90.0.0 --test-release-key "$pub" --dist "$RUNNER_TEMP/update-base"
+          npm -w @printhub/agent run build:exe -- --build-version 90.0.1 --test-release-key "$pub" --dist "$RUNNER_TEMP/update-next"
+          node apps/agent/build/update-smoke.mjs --base "$RUNNER_TEMP/update-base" --next "$RUNNER_TEMP/update-next" --key "$key.pem"
       - uses: actions/upload-artifact@v7
         with:
           name: agent-${{ matrix.os }}
-          path: apps/agent/dist/printhub-agent-*.zip
+          path: |
+            apps/agent/dist/printhub-agent-*.zip
+            apps/agent/dist/printhub-agent-*-setup.exe
           if-no-files-found: error
 
   release:
@@ -93,11 +123,11 @@ jobs:
           pattern: agent-*
           merge-multiple: true
           path: zips
-      - name: Attach the zips to the release
+      - name: Attach the zips and the setup to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes
-          gh release upload "$TAG" zips/*.zip --clobber
+          gh release upload "$TAG" zips/*.zip zips/*-setup.exe --clobber

@@ -3,16 +3,23 @@
 import { AgentConfigError, loadConfig } from './config.js';
 import { UsageError, flag } from './cli-args.js';
 import { defaultFactories } from '@printhub/drivers';
-import { AGENT_FEATURE_PRINT } from '@printhub/shared';
+import { realpathSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { isSea } from 'node:sea';
+import { AGENT_FEATURE_PRINT, AGENT_FEATURE_UPDATE } from '@printhub/shared';
 import { AgentCameras } from './cameras.js';
 import { Go2rtcProcess, detectFfmpeg, go2rtcBinary } from './go2rtc.js';
 import { HubConnection } from './hub-connection.js';
 import { consoleLogger } from './log.js';
-import { configFile, dataDir } from './paths.js';
+import { configFile, dataDir, serviceConfigFile } from './paths.js';
 import { clearTransfers } from './print.js';
 import { probeBambuCommand } from './probe-bambu.js';
 import { AgentRuntime } from './runtime.js';
-import { installCommand, statusCommand, uninstallCommand } from './service/index.js';
+import { installCommand, serviceManager, statusCommand, uninstallCommand } from './service/index.js';
+import type { ServiceManager } from './service/common.js';
+import { applyUpdateCommand, upgradeCommand } from './update/apply.js';
+import { trustedReleaseKeys } from './update/keys.js';
+import { AgentUpdater, takeUpdateResult } from './update/updater.js';
 import { SHUTDOWN_TIMEOUT_MS, shutdownExitCode, stopWithin } from './shutdown.js';
 import { statusFile, writeStatus } from './status.js';
 import { VERSION } from './version.js';
@@ -24,7 +31,10 @@ const EXIT_CONFIG = 78;
 const USAGE = `Usage:
   printhub-agent run [--config <path>]       run in the foreground (what the service runs; install, uninstall
                                              and status always use the fixed per-OS config path)
-  printhub-agent install --hub <url> --key <pha_…> [--name <display>]   (admin/root: installs the service)
+  printhub-agent install [--hub <url>] [--key <pha_…>] [--name <display>]
+                                             (admin/root: installs or updates the service; asks for what is
+                                             missing, or keeps the installed hub and key; the key can also come
+                                             from PRINTHUB_AGENT_KEY)
   printhub-agent uninstall [--purge]          (admin/root; --purge also removes the config)
   printhub-agent status
   printhub-agent probe-bambu --host <ip> --serial <serial> [--out <file>] [--no-verify] [--try-light]
@@ -32,6 +42,25 @@ const USAGE = `Usage:
                                              (reads the printer's access code from stdin; exit 0 connected,
                                              2 wrong code, 3 TLS, 4 unreachable, 5 not idle for --try-storage)
   printhub-agent --version`;
+
+/**
+ * Why this agent cannot update itself, or null when it can: only the installed service (the packaged executable
+ * in the install dir, with the fixed config) can hand an update to `apply-update`.
+ */
+function selfUpdateBlocker(manager: ServiceManager, config: string): string | null {
+  if (!isSea()) return 'This agent runs from source; update it by hand';
+  const real = (p: string): string => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  if (real(dirname(process.execPath)) !== real(manager.installDir) || config !== serviceConfigFile()) {
+    return 'This agent is not running as the installed service; update it by running install from the new release';
+  }
+  return null;
+}
 
 async function run(args: string[]): Promise<number | null> {
   const file = flag(args, 'config') ?? configFile();
@@ -58,12 +87,21 @@ async function run(args: string[]): Promise<number | null> {
   // Files of prints that were in flight when the agent last stopped.
   const data = dataDir(file);
   await clearTransfers(data).catch((err: unknown) => log.warn(`cannot empty the transfers folder: ${err instanceof Error ? err.message : String(err)}`));
+  // Updates: only the installed service can apply them. The result of the last one is reported in hello.
+  const manager = serviceManager();
+  const cannotUpdate = selfUpdateBlocker(manager, file);
+  const lastUpdate = cannotUpdate ? undefined : await takeUpdateResult(manager.updateDir);
+  if (lastUpdate) {
+    log.info(lastUpdate.ok ? `updated to ${lastUpdate.version}` : `the update to ${lastUpdate.version} failed: ${lastUpdate.error ?? 'unknown error'}`);
+    await manager.endUpdate().catch(() => {});
+  }
   const conn = new HubConnection({
     hubUrl: config.hubUrl,
     agentKey: config.agentKey,
     version: VERSION,
     ffmpeg,
-    features: [AGENT_FEATURE_PRINT],
+    features: cannotUpdate ? [AGENT_FEATURE_PRINT] : [AGENT_FEATURE_PRINT, AGENT_FEATURE_UPDATE],
+    ...(lastUpdate ? { lastUpdate } : {}),
     log,
     onStatus: (s) => {
       // The hub fails the jobs of prints in flight when the link drops: stop them here too.
@@ -72,6 +110,19 @@ async function run(args: string[]): Promise<number | null> {
     },
   });
   const runtime = new AgentRuntime(conn, defaultFactories(), log, { hubUrl: config.hubUrl, key: config.agentKey, dataDir: data });
+  const updater = cannotUpdate
+    ? null
+    : new AgentUpdater({
+        conn,
+        log,
+        version: VERSION,
+        platform: `${process.platform}-${process.arch}`,
+        updateDir: manager.updateDir,
+        keys: trustedReleaseKeys(),
+        busy: () => (runtime.printsInFlight() > 0 ? 'A print is being sent to a printer; try again once it has started' : null),
+        unsupported: () => cannotUpdate,
+        handOff: () => manager.startUpdate(),
+      });
   // go2rtc starts on the first camera request (streams start on demand).
   const go2rtc = new Go2rtcProcess({ binary: go2rtcBinary(), log });
   const cameras = new AgentCameras({
@@ -92,6 +143,7 @@ async function run(args: string[]): Promise<number | null> {
     log.info(`${signal} received; stopping${code === 0 ? '' : ` (unexpected stop: exit ${code} so the service manager restarts it)`}`);
     void (async () => {
       const stop = async (): Promise<void> => {
+        updater?.stop();
         await conn.stop();
         await onStatus({ connected: false, detail: `agent stopped (${signal})` });
         await cameras.stop();
@@ -119,8 +171,27 @@ async function run(args: string[]): Promise<number | null> {
   return null; // keeps running until a signal
 }
 
+/**
+ * Opened with no command from Explorer (a double-click): the console window would close before anyone read the
+ * usage, so say what to do and wait for Enter.
+ */
+async function doubleClicked(): Promise<number> {
+  process.stdout.write(
+    'This is the Printhub agent. It runs as a Windows service and has no window of its own.\n\n' +
+      'To install or update it, run printhub-agent-setup.exe from the release page,\n' +
+      'or from an administrator PowerShell in this folder:  .\\printhub-agent.exe install\n\n' +
+      'Press Enter to close this window.',
+  );
+  await new Promise<void>((resolve) => {
+    process.stdin.once('data', () => resolve());
+    process.stdin.resume();
+  });
+  return 0;
+}
+
 async function main(argv: string[]): Promise<number | null> {
   const [cmd, ...args] = argv;
+  if (!cmd && process.platform === 'win32' && process.stdin.isTTY) return doubleClicked();
   switch (cmd) {
     case '--version':
     case '-v':
@@ -137,6 +208,10 @@ async function main(argv: string[]): Promise<number | null> {
       return installCommand(args);
     case 'uninstall':
       return uninstallCommand(args);
+    case 'upgrade':
+      return upgradeCommand(args);
+    case 'apply-update':
+      return applyUpdateCommand(args);
     case '--help':
     case '-h':
     case 'help':

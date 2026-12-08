@@ -129,6 +129,10 @@ describe('agent registry', () => {
       platform: null,
       printerCount: 0,
       canPrint: null,
+      canUpdate: null,
+      autoUpdate: true,
+      updateTo: null,
+      update: null,
     });
 
     const row = db.select().from(agents).where(eq(agents.id, summary.id)).get()!;

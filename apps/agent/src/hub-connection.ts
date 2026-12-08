@@ -96,6 +96,7 @@ export class HubConnection {
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private deadTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastUpdate: { version: string; ok: boolean; error?: string } | undefined;
 
   constructor(
     private readonly opts: {
@@ -106,6 +107,8 @@ export class HubConnection {
       ffmpeg?: boolean;
       /** Optional features this agent handles (`['print']`); reported in `hello`. */
       features?: string[];
+      /** How the last update ended: sent in `hello` until a hub has welcomed it. */
+      lastUpdate?: { version: string; ok: boolean; error?: string };
       log: Logger;
       timings?: Partial<HubConnectionTimings>;
       /** Told after every welcome and every drop (the agent's status file). `detail` never holds the key. */
@@ -113,6 +116,7 @@ export class HubConnection {
     },
   ) {
     this.url = connectUrl(opts.hubUrl);
+    this.lastUpdate = opts.lastUpdate;
     this.timings = { ...DEFAULT_TIMINGS, ...opts.timings };
   }
 
@@ -195,6 +199,7 @@ export class HubConnection {
         hostname: hostname().slice(0, 255),
         ...(this.opts.ffmpeg === undefined ? {} : { ffmpeg: this.opts.ffmpeg }),
         ...(this.opts.features === undefined ? {} : { features: this.opts.features }),
+        ...(this.lastUpdate === undefined ? {} : { lastUpdate: this.lastUpdate }),
       });
     });
     ws.on('ping', () => this.armDeadTimer(ws));
@@ -214,6 +219,7 @@ export class HubConnection {
       const msg = parsed.data;
       if (msg.type === 'welcome') {
         this.attempt = 0; // a completed handshake resets the backoff
+        this.lastUpdate = undefined; // the hub has it
         this.opts.onStatus?.({ connected: true, detail: 'connected' });
       }
       for (const h of [...(this.handlers.get(msg.type) ?? [])]) {

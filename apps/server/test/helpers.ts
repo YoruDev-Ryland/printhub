@@ -21,6 +21,8 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     maxUploadBytes: 1024 * 1024 * 1024,
     maxUploadMb: 1024,
     ffmpeg: 'ffmpeg',
+    agentUpdatesUrl: null,
+    agentReleaseKey: null,
     ...overrides,
   };
 }

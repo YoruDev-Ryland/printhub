@@ -11,11 +11,16 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const BUNDLE = join(root, 'dist', 'bundle', 'main.cjs');
 
-export async function bundle() {
+/**
+ * `version` and `testReleaseKey` are for CI's update test only: throwaway builds with another version that also
+ * trust a throwaway key. Release builds pass neither, and the bundle then holds empty literals, so a released
+ * agent's version and keys never depend on its environment.
+ */
+export async function bundle({ version = '', testReleaseKey = '', outfile = BUNDLE } = {}) {
   const nvmrc = (await readFile(join(root, '..', '..', '.nvmrc'), 'utf8')).trim();
   await build({
     entryPoints: [join(root, 'src', 'main.ts')],
-    outfile: BUNDLE,
+    outfile,
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -24,9 +29,13 @@ export async function bundle() {
     // ws's optional native speed-ups: ws falls back to JavaScript when they are absent.
     external: ['bufferutil', 'utf-8-validate'],
     legalComments: 'inline',
+    define: {
+      'process.env.PRINTHUB_BUILD_VERSION': JSON.stringify(version),
+      'process.env.PRINTHUB_BUILD_TEST_RELEASE_KEY': JSON.stringify(testReleaseKey),
+    },
     logLevel: 'warning',
   });
-  return BUNDLE;
+  return outfile;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

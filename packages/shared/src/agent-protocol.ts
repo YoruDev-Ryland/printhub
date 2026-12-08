@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SignedManifestSchema } from './agent-release.js';
 import { FileKindSchema } from './files.js';
 import { PrinterSnapshotSchema } from './printer-model.js';
 
@@ -50,6 +51,10 @@ export const HelloSchema = z.object({
   ffmpeg: z.boolean().optional(),
   /** Optional features this agent handles, e.g. 'print'. Absent from older agents. */
   features: z.array(z.string().max(32)).max(32).optional(),
+  /** How the last `update` ended, sent once after it (the agent restarted on the new version, or rolled back). */
+  lastUpdate: z
+    .object({ version: z.string().max(32), ok: z.boolean(), error: z.string().max(500).optional() })
+    .optional(),
 });
 
 /** The feature an agent announces in `hello` when it handles `print` and `printCancel`. */
@@ -147,6 +152,12 @@ export const HubToAgentSchema = z.union([
   z.object({ type: z.literal('print'), reqId: id, printerId: id, transferId: id, start: PrintStartParamsSchema }),
   /** The print `reqId` was cancelled on the hub: stop its download or start. The hub expects no answer. */
   z.object({ type: z.literal('printCancel'), reqId: id }),
+  /**
+   * Update to the release in this signed manifest. Sent only to agents that announced the 'update' feature. The
+   * agent checks the signature against its own pinned keys, downloads and checks the zip, answers `result`, then
+   * restarts on the new version (its next `hello` carries `lastUpdate`).
+   */
+  z.object({ type: z.literal('update'), reqId: id, release: SignedManifestSchema }),
 ]);
 export type HubToAgent = z.infer<typeof HubToAgentSchema>;
 

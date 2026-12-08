@@ -16,6 +16,39 @@ export const LABEL = 'com.printhub.agent';
 export const MAC_INSTALL_DIR = '/usr/local/printhub-agent';
 export const MAC_LOG_DIR = '/Library/Logs/Printhub Agent';
 const PLIST_FILE = `/Library/LaunchDaemons/${LABEL}.plist`;
+export const UPDATE_LABEL = 'com.printhub.agent.update';
+
+/**
+ * The one-off launchd job that runs `apply-update`: a job of its own, so it survives the agent's job being booted
+ * out. Its plist lives in the root-only update dir (not LaunchDaemons), so it never runs again at boot.
+ */
+export function updatePlist(opts: { installDir: string; updateDir: string; logDir: string }): string {
+  const log = xml(posix.join(opts.logDir, 'update.log'));
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${UPDATE_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${xml(posix.join(opts.installDir, 'printhub-agent'))}</string>
+    <string>apply-update</string>
+    <string>--dir</string>
+    <string>${xml(opts.updateDir)}</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>LaunchOnlyOnce</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>${log}</string>
+  <key>StandardErrorPath</key>
+  <string>${log}</string>
+</dict>
+</plist>
+`;
+}
 
 const xml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -60,13 +93,18 @@ export function launchdPlist(opts: { installDir: string; logDir: string }): stri
 export function macosService(run: Exec, configPath: string): ServiceManager {
   const configDir = dirname(configPath);
   const target = `system/${LABEL}`;
+  const updateDir = posix.join(configDir, 'update');
+  const updatePlistFile = posix.join(updateDir, `${UPDATE_LABEL}.plist`);
+  // bootstrap fails while the old instance is still being torn down
+  const start = () => retry(() => must(run, 'launchctl', ['bootstrap', 'system', PLIST_FILE])).then(() => undefined);
   return {
+    updateDir,
     installDir: MAC_INSTALL_DIR,
     logs: posix.join(MAC_LOG_DIR, 'agent.log'),
     privilegeHint: 'printhub-agent install needs root: run it with sudo',
     isPrivileged: async () => process.getuid?.() === 0,
 
-    async install(plan: InstallPlan) {
+    async install(plan: InstallPlan, opts: { start?: boolean } = {}) {
       await run('launchctl', ['bootout', target]); // an update: nothing to stop on a first install
       await mkdirp(MAC_INSTALL_DIR);
       await installFile(plan.executable, MAC_INSTALL_DIR, 'printhub-agent');
@@ -78,12 +116,26 @@ export function macosService(run: Exec, configPath: string): ServiceManager {
       await writeConfigFile(plan.configPath, plan); // root-owned, 600
       await writeFile(PLIST_FILE, launchdPlist({ installDir: MAC_INSTALL_DIR, logDir: MAC_LOG_DIR }), { mode: 0o644 });
       await run('launchctl', ['enable', target]);
-      // bootstrap fails while the old instance is still being torn down
-      await retry(() => must(run, 'launchctl', ['bootstrap', 'system', PLIST_FILE]));
+      if (opts.start !== false) await start();
+    },
+
+    start,
+
+    async startUpdate() {
+      await mkdirp(updateDir, 0o700);
+      await writeFile(updatePlistFile, updatePlist({ installDir: MAC_INSTALL_DIR, updateDir, logDir: MAC_LOG_DIR }), { mode: 0o644 });
+      await run('launchctl', ['bootout', `system/${UPDATE_LABEL}`]); // one left from an earlier update
+      await retry(() => must(run, 'launchctl', ['bootstrap', 'system', updatePlistFile]));
+    },
+
+    async endUpdate() {
+      await run('launchctl', ['bootout', `system/${UPDATE_LABEL}`]);
+      await rm(updatePlistFile, { force: true }).catch(() => {});
     },
 
     async uninstall(purge: boolean) {
       await run('launchctl', ['bootout', target]);
+      await run('launchctl', ['bootout', `system/${UPDATE_LABEL}`]);
       await rm(PLIST_FILE, { force: true });
       await rm(MAC_INSTALL_DIR, { recursive: true, force: true });
       if (purge) {

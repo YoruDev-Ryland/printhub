@@ -67,6 +67,7 @@ export function createAgent(db: Db, actorId: string, name: string): { agent: Age
     name,
     keyHash: hashAgentKey(key),
     createdAt: Date.now(),
+    autoUpdate: true,
     lastSeenAt: null,
     lastVersion: null,
     lastPlatform: null,

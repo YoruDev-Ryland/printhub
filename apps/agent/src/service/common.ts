@@ -11,8 +11,22 @@ export interface ServiceManager {
   installDir: string;
   /** Where the service's logs go, for messages and `status`. */
   logs: string;
-  /** Copies the files, writes the config, registers and starts the service. Re-running it updates in place. */
-  install(plan: InstallPlan): Promise<void>;
+  /**
+   * Copies the files, writes the config, registers and starts the service. Re-running it updates in place.
+   * With `start: false` the service is registered but not started (an update starts it itself, then checks it runs).
+   */
+  install(plan: InstallPlan, opts?: { start?: boolean }): Promise<void>;
+  /** Starts the installed service. */
+  start(): Promise<void>;
+  /** Where the running agent stages an update for `apply-update` (writable by the service account). */
+  updateDir: string;
+  /**
+   * Called by the running agent once an update is staged: starts `apply-update` as admin/root in a way that
+   * survives this service being stopped. Throws when this install cannot do that.
+   */
+  startUpdate(): Promise<void>;
+  /** Called by the agent after an update: removes what startUpdate left behind (a task or job). Never throws. */
+  endUpdate(): Promise<void>;
   /** Stops and removes the service and the install dir; the config (and logs) too with `purge`. */
   uninstall(purge: boolean): Promise<void>;
   state(): Promise<ServiceState>;
@@ -30,6 +44,13 @@ export interface InstallPlan {
   go2rtc: string;
   /** Where the config goes (the per-OS path from paths.ts). */
   configPath: string;
+}
+
+/** The config file as `install` writes it. `name` is the display name, kept so an update can keep it. */
+export interface ConfigContent {
+  hubUrl: string;
+  agentKey: string;
+  name?: string;
 }
 
 /** A step of install/uninstall failed; the message says which and why (never the key). */
@@ -99,9 +120,10 @@ export function oneLine(s: string): string {
   return s.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 100);
 }
 
-/** The config file's whole content: `{ hubUrl, agentKey }` and nothing else. */
-export function configJson(cfg: { hubUrl: string; agentKey: string }): string {
-  return `${JSON.stringify({ hubUrl: cfg.hubUrl, agentKey: cfg.agentKey }, null, 2)}\n`;
+/** The config file's whole content: `{ hubUrl, agentKey }` and the display name, if any, and nothing else. */
+export function configJson(cfg: { hubUrl: string; agentKey: string; displayName?: string }): string {
+  const content: ConfigContent = { hubUrl: cfg.hubUrl, agentKey: cfg.agentKey, ...(cfg.displayName ? { name: oneLine(cfg.displayName) } : {}) };
+  return `${JSON.stringify(content, null, 2)}\n`;
 }
 
 /**
@@ -110,7 +132,7 @@ export function configJson(cfg: { hubUrl: string; agentKey: string }): string {
  */
 export async function writeConfigFile(
   file: string,
-  cfg: { hubUrl: string; agentKey: string },
+  cfg: { hubUrl: string; agentKey: string; displayName?: string },
   secure?: (path: string) => Promise<void>,
 ): Promise<void> {
   await mkdirp(dirname(file));

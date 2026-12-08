@@ -22,14 +22,21 @@ import { fetchFfmpeg } from './fetch-ffmpeg.mjs';
 import { CACHE, fetchVendored, fetchVerified, fromTarGz } from './fetch-go2rtc.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = join(root, 'dist');
+const arg = (name) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+// CI's update test: `--build-version <x.y.z> --test-release-key <base64> --dist <dir>` makes a throwaway build
+// (see bundle.mjs). Release builds use none of them.
+const BUILD_VERSION = arg('build-version') ?? '';
+const TEST_RELEASE_KEY = arg('test-release-key') ?? '';
+const DIST = arg('dist') ?? join(root, 'dist');
 const PLATFORM_NAMES = { win32: 'windows', darwin: 'macos', linux: 'linux' };
 
 // `--target <platform>-<arch>` (e.g. win32-x64) cross-builds: the SEA blob holds only the bundled script (no code
 // cache, no snapshot), so the blob made by this machine's Node is injected into the target's official node binary.
 // macOS targets still need a Mac (codesign).
-const targetArg = process.argv.indexOf('--target');
-const [TARGET_PLATFORM, TARGET_ARCH] = targetArg > 0 ? (process.argv[targetArg + 1] ?? '').split('-') : [process.platform, process.arch];
+const [TARGET_PLATFORM, TARGET_ARCH] = arg('target') !== undefined ? (arg('target') ?? '').split('-') : [process.platform, process.arch];
 const platform = PLATFORM_NAMES[TARGET_PLATFORM];
 if (!platform || !TARGET_ARCH) throw new Error(`unsupported target ${TARGET_PLATFORM}-${TARGET_ARCH}`);
 if (TARGET_PLATFORM === 'darwin' && process.platform !== 'darwin') throw new Error('macOS builds need a Mac (codesign)');
@@ -110,7 +117,7 @@ async function officialNode(targetPlatform = TARGET_PLATFORM, targetArch = TARGE
 }
 
 await mkdir(DIST, { recursive: true });
-const main = await bundle();
+const main = await bundle({ version: BUILD_VERSION, testReleaseKey: TEST_RELEASE_KEY, outfile: join(DIST, 'bundle', 'main.cjs') });
 const node = await officialNode();
 // The blob is made by a node that runs here: the target's binary when building for this machine.
 const blobNode = TARGET_PLATFORM === process.platform && TARGET_ARCH === process.arch ? node : await officialNode(process.platform, process.arch);

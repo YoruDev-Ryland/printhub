@@ -156,6 +156,25 @@ describe('HubConnection', () => {
     expect(hub.received[0]).toMatchObject({ type: 'hello', features: ['print'] });
   });
 
+  it('hello carries the last update until a hub has welcomed it, then no more', async () => {
+    hub = await FakeHub.start();
+    conn = new HubConnection({
+      hubUrl: hub.url,
+      agentKey: KEY,
+      version: '1.2.4',
+      lastUpdate: { version: '1.2.4', ok: true },
+      log,
+      timings: { backoffBaseMs: 10, backoffCapMs: 20 },
+    });
+    conn.start();
+    await vi.waitFor(() => expect(hub!.received).toHaveLength(1));
+    expect(hub.received[0]).toMatchObject({ type: 'hello', lastUpdate: { version: '1.2.4', ok: true } });
+    await vi.waitFor(() => expect(hub!.sockets).toHaveLength(1));
+    hub.sockets[0]!.close(1001, 'hub restarting');
+    await vi.waitFor(() => expect(hub!.received.filter((m) => (m as { type: string }).type === 'hello')).toHaveLength(2));
+    expect(hub.received.filter((m) => (m as { type: string }).type === 'hello')[1]).not.toHaveProperty('lastUpdate');
+  });
+
   it('a hub message of a type it does not know is ignored and the connection keeps working (newer hubs)', async () => {
     hub = await FakeHub.start();
     const c = connect(hub.url);

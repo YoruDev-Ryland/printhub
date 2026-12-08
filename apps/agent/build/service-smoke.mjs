@@ -1,71 +1,12 @@
-// CI service smoke test (agent.yml), run after build:exe on each OS. Needs a built hub (apps/server/dist)
-// and sudo without a password (Linux, macOS) or an elevated shell (Windows): GitHub's runners have both.
+// CI service smoke test (agent.yml), run after build:exe on each OS (see smoke-lib.mjs for what it needs).
 //
-//   1. start a hub (node apps/server/dist/main.js, simulators on) and create an agent through the API
+//   1. start a hub (simulators on) and create an agent through the API
 //   2. unzip the release zip and `install` it against that hub; wait until the hub shows it connected
 //   3. kill the agent process (kill -9 / taskkill /F): it must be connected again within 20 s
 //   4. `uninstall --purge`
-import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const repo = join(root, '..', '..');
-const win = process.platform === 'win32';
-const PORT = 18080;
-const HUB = `http://127.0.0.1:${PORT}`;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** Runs a command (with sudo on Linux/macOS when `root`), returns stdout; throws on failure unless `allowFail`. */
-function sh(cmd, args, { root = false, allowFail = false } = {}) {
-  const [c, a] = root && !win ? ['sudo', [cmd, ...args]] : [cmd, args];
-  try {
-    return execFileSync(c, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-  } catch (err) {
-    if (allowFail) return err.stdout ?? '';
-    // not err itself: its message repeats the command line, which can hold the agent key
-    throw new Error(`${cmd} ${args[0] ?? ''} failed (exit ${err.status ?? err.code})`);
-  }
-}
-
-async function waitFor(what, timeoutMs, check) {
-  const start = Date.now();
-  for (;;) {
-    if (await check().catch(() => false)) return Date.now() - start;
-    if (Date.now() - start > timeoutMs) throw new Error(`timed out after ${timeoutMs / 1000} s waiting for ${what}`);
-    await sleep(250);
-  }
-}
-
-// 1. hub
-const data = mkdtempSync(join(tmpdir(), 'printhub-hub-'));
-const hub = spawn(process.execPath, [join(repo, 'apps', 'server', 'dist', 'main.js')], {
-  env: {
-    ...process.env,
-    PRINTHUB_SECRET_KEY: randomBytes(32).toString('base64'),
-    PRINTHUB_DATA_DIR: data,
-    PRINTHUB_HOST: '127.0.0.1',
-    PRINTHUB_PORT: String(PORT),
-    PRINTHUB_SIMULATORS: 'true',
-  },
-  stdio: ['ignore', 'ignore', 'inherit'],
-});
-
-let cookie = '';
-async function api(method, path, body) {
-  const res = await fetch(`${HUB}${path}`, {
-    method,
-    headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`);
-  const set = res.headers.getSetCookie();
-  if (set.length) cookie = set.map((c) => c.split(';')[0]).join('; ');
-  return res.status === 204 ? null : res.json();
-}
+import { join } from 'node:path';
+import { dumpLogs, exeIn, root, sh, startHub, unpack, waitFor, win, zipIn } from './smoke-lib.mjs';
+import { rmSync } from 'node:fs';
 
 const agentPid = () => {
   if (process.platform === 'linux') return Number(sh('systemctl', ['show', '--property=MainPID', '--value', 'printhub-agent.service']).trim()) || null;
@@ -73,29 +14,24 @@ const agentPid = () => {
   return null;
 };
 
+const hub = await startHub(18080);
 let installed = false;
 let exe = '';
 let unpacked = '';
 try {
-  await waitFor('the hub', 30_000, async () => (await fetch(`${HUB}/api/health`)).ok);
-  const creds = { username: 'admin', password: 'correct horse battery staple' };
-  await api('POST', '/api/setup', creds);
-  await api('POST', '/api/auth/login', creds);
-  const { agent, key } = await api('POST', '/api/admin/agents', { name: `CI ${process.platform}-${process.arch}` });
-  const connected = async () => (await api('GET', '/api/admin/agents')).find((a) => a.id === agent.id)?.connected === true;
+  const { agent, key } = await hub.api('POST', '/api/admin/agents', { name: `CI ${process.platform}-${process.arch}` });
+  const connected = async () => (await hub.agent(agent.id))?.connected === true;
 
   // 2. install from the release zip
-  const zip = readdirSync(join(root, 'dist')).find((f) => /^printhub-agent-.*\.zip$/.test(f));
-  if (!zip) throw new Error('no zip in apps/agent/dist; run build:exe first');
-  unpacked = mkdtempSync(join(tmpdir(), 'printhub-agent-zip-'));
-  if (win) sh('tar', ['-xf', join(root, 'dist', zip), '-C', unpacked]);
-  else sh('unzip', ['-q', join(root, 'dist', zip), '-d', unpacked]);
-  exe = join(unpacked, win ? 'printhub-agent.exe' : 'printhub-agent');
+  unpacked = unpack(zipIn(join(root, 'dist')));
+  exe = exeIn(unpacked);
   console.log(sh(exe, ['--version']).trim());
-  sh(exe, ['install', '--hub', HUB, '--key', key, '--name', 'CI smoke test'], { root: true });
+  sh(exe, ['install', '--hub', hub.url, '--key', key, '--name', 'CI smoke test'], { root: true });
   installed = true;
   console.log(`installed; connected after ${await waitFor('the agent to connect', 60_000, connected)} ms`);
   console.log(sh(exe, ['status'], { root: true, allowFail: true }));
+  const listed = await hub.agent(agent.id);
+  if (listed.canUpdate !== true) throw new Error('the installed agent does not announce that it can update itself');
 
   // 3. kill it: the service manager must bring it back
   const before = agentPid();
@@ -108,19 +44,7 @@ try {
   console.log(`back and connected ${Date.now() - t0} ms after the kill (pid ${agentPid() ?? '?'})`);
 } catch (err) {
   console.error(`SMOKE TEST FAILED: ${err instanceof Error ? err.message : String(err)}`);
-  if (process.platform === 'linux') sh('journalctl', ['-u', 'printhub-agent.service', '--no-pager', '-n', '50'], { root: true, allowFail: true });
-  if (process.platform === 'darwin') console.error(sh('cat', ['/Library/Logs/Printhub Agent/agent.log'], { root: true, allowFail: true }));
-  if (win) {
-    const logs = join(process.env.ProgramData ?? 'C:\\ProgramData', 'Printhub Agent', 'logs');
-    const files = (() => {
-      try {
-        return readdirSync(logs).map((f) => join(logs, f));
-      } catch {
-        return [];
-      }
-    })();
-    for (const f of files) console.error(`--- ${f}\n${readFileSync(f, 'utf8').split('\n').slice(-50).join('\n')}`);
-  }
+  dumpLogs();
   process.exitCode = 1;
 } finally {
   // 4. uninstall
@@ -133,7 +57,6 @@ try {
       process.exitCode = 1;
     }
   }
-  hub.kill();
-  await new Promise((r) => (hub.exitCode !== null ? r() : hub.once('exit', r)));
-  for (const d of [data, unpacked]) if (d) rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  await hub.stop();
+  if (unpacked) rmSync(unpacked, { recursive: true, force: true, maxRetries: 5 });
 }

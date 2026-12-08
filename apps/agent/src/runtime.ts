@@ -109,6 +109,11 @@ export class AgentRuntime {
     for (const c of this.prints.values()) c.abort();
   }
 
+  /** How many prints are being downloaded or sent to a printer right now. */
+  printsInFlight(): number {
+    return this.prints.size;
+  }
+
   /** Resolves once every queued welcome/assign/unassign has been applied. */
   idle(): Promise<void> {
     return this.chain;

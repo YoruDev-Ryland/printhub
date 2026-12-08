@@ -50,6 +50,8 @@ export const agents = sqliteTable(
     lastSeenAt: integer('last_seen_at'),
     lastVersion: text('last_version'),
     lastPlatform: text('last_platform'),
+    /** Whether the hub updates this agent to new signed releases by itself (when none of its printers is busy). */
+    autoUpdate: integer('auto_update', { mode: 'boolean' }).notNull().default(true),
     revokedAt: integer('revoked_at'),
   },
   (t) => [uniqueIndex('agents_name_active_unique').on(t.name).where(sql`${t.revokedAt} IS NULL`)],

@@ -6,6 +6,8 @@ export const AgentConfigSchema = z.object({
   hubUrl: z
     .url({ protocol: /^(https?|wss?)$/, error: 'hubUrl must be an http(s):// or ws(s):// URL' }),
   agentKey: z.string().regex(/^pha_[A-Za-z0-9_-]{43}$/, 'agentKey must be a Printhub agent key (pha_…)'),
+  /** The display name given at install, kept so an update keeps it. */
+  name: z.string().max(100).optional(),
 });
 export type AgentConfig = z.infer<typeof AgentConfigSchema>;
 
