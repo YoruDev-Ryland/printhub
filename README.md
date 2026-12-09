@@ -105,7 +105,25 @@ Printers on the Docker host's own LAN can be driven by the hub itself (**This se
    The service starts at boot and restarts within 5 seconds if it stops.
 3. Add printers under **Settings → Printers → Add printer** and pick the agent under **Connected through**.
 
-**Updates.** Agents update themselves. The hub looks for a new release every hour, and **Settings → Agents** shows an **Update to …** button next to any agent with a newer release. With **Auto-update** on (the default), the hub updates an agent on its own, but only when none of that agent's printers is printing, paused or in an error. If you update by hand while one is, the page asks you to confirm first. A print running on the printer keeps going during an update: the agent is gone for a few seconds, and so is its camera.
+**As a container.** On a Docker host on the printers' LAN, the agent can run from the image `ghcr.io/yorudev-ryland/printhub-agent` instead (amd64 and arm64). That also suits a hub whose own container is kept off the LAN. It takes the hub's address and the key from its environment and keeps nothing on disk, so it needs no volume and no published ports:
+
+```yaml
+services:
+  printhub-agent:
+    image: ghcr.io/yorudev-ryland/printhub-agent:main
+    environment:
+      - PRINTHUB_HUB_URL=https://printhub.example.com
+      - PRINTHUB_AGENT_KEY=${PRINTHUB_AGENT_KEY}   # from Settings → Agents; keep it in .env or an env_file
+    init: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+```
+
+It runs as an unprivileged user, and its health check passes while it is connected to the hub. A container does not update itself: pull the new image (`:main` follows the hub's image; release tags such as `:0.3` are published too).
+
+**Updates.** Agents installed as a service update themselves. The hub looks for a new release every hour, and **Settings → Agents** shows an **Update to …** button next to any agent with a newer release. With **Auto-update** on (the default), the hub updates an agent on its own, but only when none of that agent's printers is printing, paused or in an error. If you update by hand while one is, the page asks you to confirm first. A print running on the printer keeps going during an update: the agent is gone for a few seconds, and so is its camera.
 
 Every release carries `agent-manifest.json`, which lists each zip's SHA-256, and an Ed25519 signature of that manifest. The signing key stays offline with the maintainer, who signs only zips that GitHub attests were built by this repository's workflow from the release tag. An agent installs only a release that is:
 
@@ -172,7 +190,7 @@ Build the agent for the machine you're on with `npm -w @printhub/agent run build
 
 ## Releases
 
-GitHub Actions builds a multi-arch (amd64, arm64) image on every push to `main` and on `v*` tags, and publishes it to `ghcr.io/<owner>/printhub`. The agent workflow builds and smoke-tests the agent as an OS service on Windows x64, Linux x64 and arm64, and macOS arm64 and x64. On each of them it also updates a throwaway build to another one, signed with a throwaway key, the way the hub updates agents. On Windows it builds and tests the setup. On `v*` tags it attaches the zips and the setup to the release.
+GitHub Actions builds a multi-arch (amd64, arm64) image on every push to `main` and on `v*` tags, and publishes it to `ghcr.io/<owner>/printhub`, and the agent's image to `ghcr.io/<owner>/printhub-agent` the same way. The agent workflow builds and smoke-tests the agent as an OS service on Windows x64, Linux x64 and arm64, and macOS arm64 and x64. On each of them it also updates a throwaway build to another one, signed with a throwaway key, the way the hub updates agents. On Windows it builds and tests the setup. On `v*` tags it attaches the zips and the setup to the release.
 
 Once those are attached, the maintainer signs the release: `node apps/agent/build/sign-release.mjs vX.Y.Z` (the key lives in `~/.config/printhub/agent-release-key.pem`, never in the repository). Hubs offer only signed releases. To add a new key, put it in `AGENT_RELEASE_KEYS` (`packages/shared/src/agent-release.ts`) and ship a release signed with the old key before you retire it.
 

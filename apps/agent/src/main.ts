@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // printhub-agent: the Printhub site agent. `run` is what the OS service starts.
-import { AgentConfigError, loadConfig } from './config.js';
+import { AgentConfigError, configFromEnv, loadConfig } from './config.js';
 import { UsageError, flag } from './cli-args.js';
 import { defaultFactories } from '@printhub/drivers';
 import { realpathSync } from 'node:fs';
@@ -30,7 +30,9 @@ const EXIT_CONFIG = 78;
 
 const USAGE = `Usage:
   printhub-agent run [--config <path>]       run in the foreground (what the service runs; install, uninstall
-                                             and status always use the fixed per-OS config path)
+                                             and status always use the fixed per-OS config path). Without
+                                             --config, PRINTHUB_HUB_URL and PRINTHUB_AGENT_KEY together replace
+                                             the config file (the container image runs this way)
   printhub-agent install [--hub <url>] [--key <pha_…>] [--name <display>]
                                              (admin/root: installs or updates the service; asks for what is
                                              missing, or keeps the installed hub and key; the key can also come
@@ -48,6 +50,7 @@ const USAGE = `Usage:
  * in the install dir, with the fixed config) can hand an update to `apply-update`.
  */
 function selfUpdateBlocker(manager: ServiceManager, config: string): string | null {
+  if (process.env.PRINTHUB_AGENT_CONTAINER) return 'This agent runs as a container; update it by pulling the new image';
   if (!isSea()) return 'This agent runs from source; update it by hand';
   const real = (p: string): string => {
     try {
@@ -63,10 +66,16 @@ function selfUpdateBlocker(manager: ServiceManager, config: string): string | nu
 }
 
 async function run(args: string[]): Promise<number | null> {
-  const file = flag(args, 'config') ?? configFile();
-  const config = await loadConfig(file);
+  // The status file and the transfers folder go next to `file` even when the environment holds the config.
+  const given = flag(args, 'config');
+  const file = given ?? configFile();
+  const fromEnv = given === undefined ? configFromEnv() : null;
+  if (!fromEnv && given === undefined && process.env.PRINTHUB_AGENT_CONTAINER) {
+    throw new AgentConfigError('Set PRINTHUB_HUB_URL (the hub address) and PRINTHUB_AGENT_KEY (the key from Settings → Agents)');
+  }
+  const config = fromEnv ?? (await loadConfig(file));
   const log = consoleLogger();
-  log.info(`Printhub agent ${VERSION} starting (${process.platform}-${process.arch}, config ${file})`);
+  log.info(`Printhub agent ${VERSION} starting (${process.platform}-${process.arch}, config ${fromEnv ? 'from the environment' : file})`);
   // `printhub-agent status` reads this. Writes are queued so the file ends with the latest state; a failed
   // write never stops the agent.
   const status = statusFile(file);

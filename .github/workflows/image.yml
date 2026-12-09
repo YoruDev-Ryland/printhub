@@ -1,6 +1,7 @@
 name: image
-# Builds the multi-arch image (amd64 and arm64), each architecture natively on its own runner, then joins them under
-# the tags in one manifest. Pull requests only prove both builds work; nothing is pushed.
+# Builds the multi-arch images (amd64 and arm64) of the hub (printhub) and of the agent (printhub-agent), each
+# architecture natively on its own runner, then joins them under the tags in one manifest per image. Pull requests
+# only prove the builds work; nothing is pushed.
 on:
   push:
     branches: [main]
@@ -14,10 +15,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    name: build (${{ matrix.platform }})
+    name: build (${{ matrix.image }}, ${{ matrix.platform }})
     strategy:
       matrix:
+        image: [printhub, printhub-agent]
+        platform: [linux/amd64, linux/arm64]
         include:
+          - image: printhub
+            dockerfile: Dockerfile
+          - image: printhub-agent
+            dockerfile: apps/agent/Dockerfile
           - platform: linux/amd64
             runner: ubuntu-latest
           - platform: linux/arm64
@@ -28,9 +35,9 @@ jobs:
       - id: img
         name: Image name and platform slug
         run: |
-          echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/printhub" >> "$GITHUB_OUTPUT"
+          echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.image }}" >> "$GITHUB_OUTPUT"
           platform='${{ matrix.platform }}'
-          echo "slug=${platform//\//-}" >> "$GITHUB_OUTPUT"
+          echo "slug=${{ matrix.image }}-${platform//\//-}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
@@ -46,6 +53,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           # Pushed by digest only; the merge job puts the tags on the joined manifest.
@@ -69,15 +77,19 @@ jobs:
   merge:
     if: github.event_name != 'pull_request'
     needs: build
+    name: merge (${{ matrix.image }})
+    strategy:
+      matrix:
+        image: [printhub, printhub-agent]
     runs-on: ubuntu-latest
     steps:
       - id: img
         name: Image name
-        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/printhub" >> "$GITHUB_OUTPUT"
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.image }}" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/digests
-          pattern: digests-*
+          pattern: digests-${{ matrix.image }}-linux-*
           merge-multiple: true
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
