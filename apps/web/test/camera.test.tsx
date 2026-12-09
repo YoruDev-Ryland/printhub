@@ -232,7 +232,28 @@ describe('CameraView', () => {
     expect(camSocket().sent.map((m) => JSON.parse(m))).toContainEqual({ type: 'mjpeg' });
     act(() => camSocket().binary());
     await vi.waitFor(() => expect(screen.queryByLabelText('Connecting to Chamber')).not.toBeInTheDocument());
-    expect(document.querySelector('video-rtc video')!.getAttribute('poster')).toMatch(/^data:image\/jpeg;base64,/);
+    expect(document.querySelector('video-rtc img')!.getAttribute('src')).toMatch(/^blob:/);
+    expect(document.querySelector('video-rtc video')!.getAttribute('poster')).toBeNull();
+  });
+
+  it('MJPEG shows one picture at a time: the newest waits for the decode, and replaced blobs are released', async () => {
+    const create = vi.spyOn(URL, 'createObjectURL');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    render(<CameraView printerId="p1" cameraId="chamber" label="Chamber" />);
+    await vi.waitFor(() => expect(camSocket()).toBeDefined());
+    act(() => camSocket().open());
+    act(() => camSocket().binary());
+    act(() => camSocket().binary());
+    act(() => camSocket().binary());
+    expect(create).toHaveBeenCalledTimes(1); // two arrived mid-decode; only the newest is kept
+    const img = document.querySelector('video-rtc img') as HTMLImageElement;
+    const first = img.src;
+    act(() => void img.dispatchEvent(new Event('load')));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(revoke).not.toHaveBeenCalledWith(first); // still showing until the next has decoded
+    act(() => void img.dispatchEvent(new Event('load')));
+    expect(revoke).toHaveBeenCalledWith(first);
+    expect(create).toHaveBeenCalledTimes(2);
   });
 
   it('falls back from MSE to MJPEG when the hub reports an error (MJPEG sources)', async () => {

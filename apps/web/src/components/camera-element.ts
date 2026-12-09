@@ -1,5 +1,8 @@
 import { VideoRTC } from '../vendor/go2rtc/video-rtc.js';
 
+/** A picture that hasn't reported decoded after this long is given up on, so the next one can show. */
+const PICTURE_DECODE_MAX_MS = 2_000;
+
 export type PlayerEvent = 'connecting' | 'playing' | 'closed';
 
 /**
@@ -9,6 +12,10 @@ export type PlayerEvent = 'connecting' | 'playing' | 'closed';
  * - MJPEG fallback that works through the hub. go2rtc's player only falls back when an error's text starts with
  *   "mse", but the hub replaces every go2rtc error text (it can quote the camera source). So any error while MSE
  *   is negotiating means "try MJPEG", and an error after that ends the stream.
+ * - MJPEG pictures are drawn into an `<img>` from a blob, one at a time: a picture that arrives while the last is
+ *   still decoding replaces the one waiting, and each blob is released once it is replaced. go2rtc's own way
+ *   (every picture as a base64 `poster` on the video) keeps so much alive at 15 large pictures a second that a
+ *   phone runs out of memory and reloads the page.
  * - No automatic reconnect and no visibility handling of its own: a closed socket is reported as `closed` and
  *   the React wrapper decides (probe, show Retry, pause while the tab is hidden).
  * - Reports `connecting` / `playing` / `closed` through {@link onplayer}.
@@ -18,6 +25,12 @@ export class PrinthubVideoRTC extends VideoRTC {
   private last: PlayerEvent | null = null;
   /** The socket MJPEG was requested on, so it is asked for once per connection. */
   private mjpegWs: WebSocket | null = null;
+  /** MJPEG mode: the picture element, the blob it shows, and the picture waiting for it to finish decoding. */
+  private picture: HTMLImageElement | null = null;
+  private pictureUrl = '';
+  private decoding = false;
+  private waiting: ArrayBuffer | null = null;
+  private decodeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     super();
@@ -55,7 +68,46 @@ export class PrinthubVideoRTC extends VideoRTC {
     this.reconnectTID = 0;
     this.disconnectTID = 0;
     if (this.video) this.ondisconnect();
+    this.endPictures();
     this.last = null;
+  }
+
+  /** Leave MJPEG mode: drop the picture element and release its blob. */
+  private endPictures(): void {
+    clearTimeout(this.decodeTimer);
+    this.picture?.remove();
+    this.picture = null;
+    if (this.pictureUrl) URL.revokeObjectURL(this.pictureUrl);
+    this.pictureUrl = '';
+    this.decoding = false;
+    this.waiting = null;
+    if (this.video) this.video.style.display = 'block';
+  }
+
+  private draw(data: ArrayBuffer): void {
+    const img = this.picture;
+    if (!img) return;
+    if (this.decoding) {
+      this.waiting = data; // only the newest waits
+      return;
+    }
+    this.decoding = true;
+    const old = this.pictureUrl;
+    const done = () => {
+      if (this.picture !== img || !this.decoding) return;
+      clearTimeout(this.decodeTimer);
+      this.decoding = false;
+      if (old) URL.revokeObjectURL(old);
+      const next = this.waiting;
+      this.waiting = null;
+      if (next) this.draw(next);
+    };
+    img.onload = done;
+    img.onerror = done;
+    // a decode that never reports back must not freeze the picture
+    this.decodeTimer = setTimeout(done, PICTURE_DECODE_MAX_MS);
+    this.pictureUrl = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
+    img.src = this.pictureUrl;
   }
 
   override onconnect(): boolean {
@@ -66,6 +118,7 @@ export class PrinthubVideoRTC extends VideoRTC {
 
   override onopen(): string[] {
     this.mjpegWs = null;
+    this.endPictures();
     const modes = super.onopen();
     const ws = this.ws;
     if (this.onmessage) {
@@ -82,12 +135,18 @@ export class PrinthubVideoRTC extends VideoRTC {
   override onmjpeg(): void {
     if (this.mjpegWs === this.ws) return;
     this.mjpegWs = this.ws;
-    super.onmjpeg();
-    const draw = this.ondata!;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.style.cssText = 'display:block;width:100%;height:100%';
+    this.picture = img;
+    if (this.video) this.video.style.display = 'none';
+    this.appendChild(img);
     this.ondata = (data) => {
-      draw(data);
+      this.draw(data);
       this.emit('playing');
     };
+    this.send({ type: 'mjpeg' });
   }
 
   /** The socket closed under us (server, network, a failed stream): report it instead of reconnecting. */

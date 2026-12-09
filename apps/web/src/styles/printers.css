@@ -95,10 +95,12 @@
   inset: 0;
   display: block;
 }
-.camview-media video {
+.camview-media video,
+.camview-media video-rtc img {
   object-fit: contain;
 }
-.camview-cover .camview-media video {
+.camview-cover .camview-media video,
+.camview-cover .camview-media video-rtc img {
   object-fit: cover;
 }
 .camview-over {
