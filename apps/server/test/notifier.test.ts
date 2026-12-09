@@ -216,6 +216,7 @@ describe('notifier on a bare bus', () => {
       endedAt: 2,
       error: null,
       hasThumbnail: false,
+      hasPhoto: false,
       source: 'printhub' as const, progressPct: null, usedG: null, cost: null, costPartial: false, currency: null, timelapse: null,
     };
     vi.mocked(targetsFor).mockImplementationOnce(() => {

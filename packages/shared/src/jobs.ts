@@ -17,6 +17,8 @@ export interface JobView {
   endedAt: number | null;
   error: string | null;
   hasThumbnail: boolean;
+  /** A camera photo taken as the print ended. */
+  hasPhoto: boolean;
   /** 'outside': the printer was seen running a print that Printhub didn't start. */
   source: 'printhub' | 'outside';
   /** Last seen while running. */

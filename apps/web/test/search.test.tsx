@@ -35,6 +35,7 @@ const entry = (id: string, o: Partial<HistoryEntry> = {}): HistoryEntry => ({
   endedAt: Date.now() - 3_600_000,
   error: null,
   hasThumbnail: true,
+  hasPhoto: false,
   source: 'printhub',
   progressPct: 100,
   usedG: 38,

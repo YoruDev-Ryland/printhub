@@ -157,6 +157,7 @@ describe('POST /api/printers/:id/print', () => {
       user: { id: idOf('bob'), username: 'bob' },
       error: null,
       hasThumbnail: false,
+      hasPhoto: false,
       startedAt: null,
       endedAt: null,
     });

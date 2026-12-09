@@ -1,0 +1,1 @@
+ALTER TABLE `jobs` ADD `photo` integer DEFAULT false NOT NULL;

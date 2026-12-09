@@ -143,7 +143,7 @@ describe('Queueing from the start dialog', () => {
       extra: {
         'POST /api/printers/h2c/print': () => ({
           status: 202,
-          body: { id: 'j1', printerId: 'h2c', status: 'sending', fileName: 'benchy.gcode.3mf', plate: 1, user: null, createdAt: 0, startedAt: null, endedAt: null, error: null, hasThumbnail: false, source: 'printhub', progressPct: null, usedG: null, cost: null, costPartial: false, currency: null },
+          body: { id: 'j1', printerId: 'h2c', status: 'sending', fileName: 'benchy.gcode.3mf', plate: 1, user: null, createdAt: 0, startedAt: null, endedAt: null, error: null, hasThumbnail: false, hasPhoto: false, source: 'printhub', progressPct: null, usedG: null, cost: null, costPartial: false, currency: null },
         }),
       },
     });
@@ -249,7 +249,6 @@ describe('Approval setting', () => {
     expect(sw).toBeChecked();
     expect(screen.getByText('When on, prints from operators wait in the queue until an owner approves them.')).toBeInTheDocument();
     await user.click(sw);
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await vi.waitFor(() => expect(calls).toContainEqual({ method: 'PATCH', path: '/api/printers/p1', body: { requireApproval: false } }));
   });
 });

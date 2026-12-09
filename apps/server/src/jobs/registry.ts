@@ -107,6 +107,7 @@ export function createJob(
     timelapseStatus: input.timelapse ? 'capturing' : null,
     timelapseFrames: 0,
     timelapseBytes: null,
+    photo: false,
   };
   try {
     db.insert(jobs).values(row).run();
@@ -218,6 +219,7 @@ export function toJobView(db: Reader, row: JobRow, viewer?: { userId: string; gr
     endedAt: row.endedAt,
     error: row.error,
     hasThumbnail: row.thumbnail !== null,
+    hasPhoto: row.photo,
     source: row.source,
     progressPct: row.progressPct,
     usedG: row.usedG,
@@ -242,20 +244,25 @@ export function jobThumbPath(dataDir: string, jobId: string, type: 'png' | 'jpg'
   return join(jobsDir(dataDir), `${jobId}.${type}`);
 }
 
+/** The camera photo taken as the job ended. */
+export function jobPhotoPath(dataDir: string, jobId: string): string {
+  return join(jobsDir(dataDir), `${jobId}.photo.jpg`);
+}
+
 export function jobThumbDir(dataDir: string): string {
   return jobsDir(dataDir);
 }
 
-/** Removes the thumbnail copies of these jobs; missing files are fine, other failures go to `onError` and the rest carry on. */
+/** Removes the thumbnail copies and photos of these jobs; missing files are fine, other failures go to `onError` and the rest carry on. */
 export function removeJobThumbs(
   dataDir: string,
   rows: Pick<JobRow, 'id' | 'thumbnail'>[],
   onError: (err: unknown, jobId: string) => void,
 ): void {
   for (const r of rows) {
-    if (!r.thumbnail) continue;
     try {
-      rmSync(jobThumbPath(dataDir, r.id, r.thumbnail), { force: true });
+      rmSync(jobPhotoPath(dataDir, r.id), { force: true });
+      if (r.thumbnail) rmSync(jobThumbPath(dataDir, r.id, r.thumbnail), { force: true });
     } catch (err) {
       onError(err, r.id);
     }

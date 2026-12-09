@@ -12,7 +12,7 @@ import { checkPrint } from '../files/compat.js';
 import { HttpError } from '../http-error.js';
 import { markBedConfirmed } from '../printers/bed.js';
 import { grantFor, requirePrinterPermission } from '../printers/access.js';
-import { BUSY, BusyError, activeJob, getJob, jobThumbPath } from './registry.js';
+import { BUSY, BusyError, activeJob, getJob, jobPhotoPath, jobThumbPath } from './registry.js';
 import { wantsTimelapse } from '../timelapse/policy.js';
 import { FileGoneError } from './starter.js';
 
@@ -117,5 +117,15 @@ export async function jobRoutes(app: FastifyInstance): Promise<void> {
       .header('cache-control', 'private, max-age=86400')
       .type(job.thumbnail === 'png' ? 'image/png' : 'image/jpeg')
       .send(createReadStream(path));
+  });
+
+  app.get<IdParams & { Querystring: { download?: string } }>('/api/jobs/:id/photo', async (req, reply) => {
+    const me = await requireUser(req, reply);
+    const job = getJob(db, req.params.id);
+    if (!job || !can(grantFor(db, job.printerId, me.id), 'view')) throw new HttpError(404, 'Job not found');
+    const path = jobPhotoPath(dataDir, job.id);
+    if (!job.photo || !existsSync(path)) throw new HttpError(404, 'No photo');
+    if (req.query.download === '1') reply.header('content-disposition', `attachment; filename="print-${job.id.replace(/[^A-Za-z0-9_-]/g, '')}.jpg"`);
+    return reply.header('cache-control', 'private, max-age=86400').type('image/jpeg').send(createReadStream(path));
   });
 }

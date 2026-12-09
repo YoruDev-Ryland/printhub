@@ -163,6 +163,8 @@ export const jobs = sqliteTable(
     timelapseStatus: text('timelapse_status', { enum: [...TIMELAPSE_STATUSES] }),
     timelapseFrames: integer('timelapse_frames').notNull().default(0),
     timelapseBytes: integer('timelapse_bytes'),
+    /** A camera frame taken as the print ended is kept at <data>/jobs/<id>.photo.jpg. */
+    photo: integer('photo', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     uniqueIndex('jobs_one_active').on(t.printerId).where(sql`status in ('sending','starting','printing','paused')`),

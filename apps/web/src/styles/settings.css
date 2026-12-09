@@ -218,15 +218,68 @@
   font-size: 13px;
   font-weight: 500;
 }
+.settings-save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+/* The connection form's own bar: what Save would do on the left, the button on the right. */
 .settings-save {
   display: flex;
   flex-direction: column;
   gap: var(--s3);
+  padding: var(--s3) 18px;
 }
-.settings-save-row {
+.settings-save .settings-save-row {
+  justify-content: space-between;
+}
+
+/* The printer's Settings tab: the connection form on the left, the switches that save on their own on the right. */
+.set-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s4) var(--s6);
+  max-width: 1240px;
+}
+.set-col {
   display: flex;
-  align-items: center;
-  gap: var(--s3);
+  flex-direction: column;
+  gap: var(--s4);
+  min-width: 0;
+}
+.set-col > *,
+.set-col > .notif-printer,
+.set-col .settings-form {
+  max-width: none;
+  margin-top: 0;
+}
+/* Delete comes last in the page, and sits under the connection form when there are two columns. */
+.set-col-side {
+  grid-row: span 2;
+}
+.set-layout > .set-danger {
+  max-width: none;
+  margin-top: var(--s3);
+}
+.set-cap {
+  color: var(--ink3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.set-cap b {
+  margin-right: var(--s2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 1000px) {
+  .set-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s6);
+    max-width: 640px;
+  }
 }
 .danger-zone {
   display: flex;

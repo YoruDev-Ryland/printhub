@@ -367,6 +367,7 @@ describe('History', () => {
     endedAt: Date.now() - 3_600_000,
     error: null,
     hasThumbnail: false,
+    hasPhoto: false,
     source: 'printhub',
     progressPct: 100,
     usedG: 38,
@@ -379,7 +380,7 @@ describe('History', () => {
     canAssign: false,
   });
 
-  it('a row with a ready timelapse has a Timelapse link that opens the player', async () => {
+  it('a row with a ready timelapse opens the player', async () => {
     const { user } = await openPage('/printers/v1/history', [summary('v1', 'Voron', 'viewer')], [snapshot('v1')], {
       'GET /api/history': () => ({
         status: 200,
@@ -387,11 +388,39 @@ describe('History', () => {
       }),
     });
     await screen.findByRole('listitem', { name: 'a.gcode.3mf' });
-    expect(screen.getAllByRole('button', { name: 'Timelapse' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /watch the timelapse/ })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /see the photo/ })).not.toBeInTheDocument();
     const row = screen.getByRole('listitem', { name: 'a.gcode.3mf' });
-    await user.click(within(row).getByRole('button', { name: 'Timelapse' }));
+    await user.click(within(row).getByRole('button', { name: 'a.gcode.3mf: watch the timelapse' }));
     const dialog = await screen.findByRole('dialog', { name: 'a.gcode.3mf' });
     expect(dialog.querySelector('video')).toHaveAttribute('src', '/api/jobs/a/timelapse.mp4');
+    expect(within(dialog).queryByRole('group', { name: 'Show' })).not.toBeInTheDocument();
+  });
+
+  it('a row with a photo shows it as its thumbnail and opens it', async () => {
+    const { user } = await openPage('/printers/v1/history', [summary('v1', 'Voron', 'viewer')], [snapshot('v1')], {
+      'GET /api/history': () => ({
+        status: 200,
+        body: { entries: [{ ...entry('a', null), hasPhoto: true }, { ...entry('b', view()), hasPhoto: true }], nextCursor: null },
+      }),
+    });
+    const row = await screen.findByRole('listitem', { name: 'a.gcode.3mf' });
+    expect(within(row).getByRole('img', { name: 'a.gcode.3mf as the print ended' })).toHaveAttribute('src', '/api/jobs/a/photo');
+    await user.click(within(row).getByRole('button', { name: 'a.gcode.3mf: see the photo' }));
+    let dialog = await screen.findByRole('dialog', { name: 'a.gcode.3mf' });
+    expect(dialog.querySelector('video')).toBeNull();
+    expect(within(dialog).getByRole('img')).toHaveAttribute('src', '/api/jobs/a/photo');
+    expect(within(dialog).getByRole('link', { name: 'Download' })).toHaveAttribute('href', '/api/jobs/a/photo?download=1');
+    expect(within(dialog).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    // With both, the video leads and a switch shows the photo.
+    await user.click(screen.getByRole('button', { name: 'b.gcode.3mf: watch the timelapse' }));
+    dialog = await screen.findByRole('dialog', { name: 'b.gcode.3mf' });
+    expect(dialog.querySelector('video')).toHaveAttribute('src', '/api/jobs/b/timelapse.mp4');
+    await user.click(within(dialog).getByRole('radio', { name: 'Photo' }));
+    expect(dialog.querySelector('video')).toBeNull();
+    expect(within(dialog).getByRole('link', { name: 'Download' })).toHaveAttribute('href', '/api/jobs/b/photo?download=1');
   });
 });
 

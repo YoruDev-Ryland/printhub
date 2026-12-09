@@ -209,6 +209,9 @@ export const queueThumbnailUrl = (entryId: string) => `/api/queue/${enc(entryId)
 
 /** A job's own copy of its plate preview: it outlives the file. */
 export const jobThumbnailUrl = (jobId: string) => `/api/jobs/${enc(jobId)}/thumbnail`;
+/** The camera photo taken as the print ended. */
+export const jobPhotoUrl = (jobId: string) => `/api/jobs/${enc(jobId)}/photo`;
+export const jobPhotoDownloadUrl = (jobId: string) => `${jobPhotoUrl(jobId)}?download=1`;
 
 /** A plate's preview image (the browser sends the session cookie with it). */
 export const fileThumbnailUrl = (fileId: string, plate: number) => `/api/files/${enc(fileId)}/thumbnail?plate=${plate}`;

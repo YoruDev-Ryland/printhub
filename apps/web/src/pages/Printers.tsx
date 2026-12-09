@@ -217,7 +217,7 @@ function AttentionCard({ printer, attention }: { printer: FleetPrinter; attentio
         <div className="attn-t">
           <StateBadge snapshot={snap} />
           <h2 className="attn-name">
-            <Link to={printerPath(printer)}>{printer.name}</Link>
+            <PrinterLink printer={printer} />
           </h2>
           <span className="attn-md">{printerSubtitle(printer)}</span>
           <span className="attn-menu">

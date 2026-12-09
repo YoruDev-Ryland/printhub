@@ -36,6 +36,7 @@ import { cameraRoutes } from './cameras/routes.js';
 import { PrinterCameras } from './cameras/backend.js';
 import { FrameKeeper } from './cameras/keeper.js';
 import { Go2rtcClient } from './cameras/go2rtc.js';
+import { JobPhotos } from './jobs/photo.js';
 import { TimelapseCapture } from './timelapse/capture.js';
 import { TimelapseRenderer } from './timelapse/render.js';
 import { timelapseRoutes } from './timelapse/routes.js';
@@ -218,6 +219,9 @@ export async function buildApp(deps: {
   // Subscribes after the tracker: a snapshot's job row is up to date, and a job's end is recorded, when capture sees it.
   const capture = new TimelapseCapture({ db, bus, cameras, renderer, dataDir: config.dataDir, log: app.log });
   capture.start();
+  // A photo of every print as it ends, for History.
+  const photos = new JobPhotos({ db, bus, cameras, dataDir: config.dataDir, log: app.log });
+  photos.start();
   app.decorate('renderer', renderer);
   // Renders what a previous run left capturing or rendering.
   renderer.recover().catch((e: unknown) => app.log.error({ error: (e as Error)?.name }, 'timelapse recovery failed'));
@@ -230,6 +234,7 @@ export async function buildApp(deps: {
   app.addHook('onClose', async () => {
     agentUpdates.stop();
     capture.stop();
+    photos.stop();
     await renderer.stop();
     queue.stop();
     maintenance.stop();

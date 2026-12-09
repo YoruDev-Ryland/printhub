@@ -21,6 +21,7 @@ const printingJob = (printerId: string, username: string): JobView => ({
   endedAt: null,
   error: null,
   hasThumbnail: false,
+  hasPhoto: false,
   source: 'printhub', progressPct: null, usedG: null, cost: null, costPartial: false, currency: null, timelapse: null,
 });
 

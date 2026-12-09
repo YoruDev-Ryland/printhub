@@ -29,6 +29,7 @@ const job = (over: Partial<JobView> = {}): JobView => ({
   endedAt: 0,
   error: null,
   hasThumbnail: false,
+  hasPhoto: false,
   source: 'printhub', progressPct: null, usedG: null, cost: null, costPartial: false, currency: null, timelapse: null,
   ...over,
 });

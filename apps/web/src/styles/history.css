@@ -145,25 +145,63 @@
   }
 }
 
-/* A quiet text link in the row's second line that opens the print's timelapse. */
-.hrow-link {
+/* A print with a photo or a timelapse: the name is a button whose ::after covers the row, so the whole row opens it. */
+.hrow-opens {
+  position: relative;
+  transition: background-color var(--dur) var(--ease);
+}
+.hrow-opens:hover {
+  background: color-mix(in srgb, var(--raise2) 55%, var(--raise));
+}
+.hrow-open {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 500;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: var(--line2);
-  text-underline-offset: 3px;
-  transition: text-decoration-color var(--dur) var(--ease);
 }
-.hrow-link:hover {
-  text-decoration-color: currentColor;
+.hrow-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--r-lg);
 }
-.hrow-link:focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 2px;
-  border-radius: var(--r-sm);
+.hrow-open:focus-visible {
+  outline: none;
+}
+.hrow-open:focus-visible::after {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--acc) 80%, transparent);
+}
+.hrow-opens .hrow-assign > * {
+  position: relative;
+  z-index: 2;
+}
+/* The camera photo fills the tile; the slicer's preview keeps its margin. */
+.qthumb-photo img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Says the row plays a video. */
+.hrow-tl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-weight: 500;
+}
+.hrow-tl-play {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 4px 0 4px 7px;
+  border-color: transparent transparent transparent var(--acc);
+}
+.hrow-open {
+  display: block;
+  max-width: 100%;
 }

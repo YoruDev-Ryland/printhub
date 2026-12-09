@@ -101,6 +101,12 @@
   border-radius: var(--r);
   background: var(--well);
 }
+.tl-photo {
+  object-fit: contain;
+}
+.tl-switch {
+  margin-top: var(--s3);
+}
 .dialog-player .dialog-acts {
   margin-top: var(--s4);
 }
