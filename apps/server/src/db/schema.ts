@@ -293,3 +293,18 @@ export const hotendSamples = sqliteTable(
   },
   (t) => [index('hotend_samples_printer_serial').on(t.printerId, t.serial, t.id)],
 );
+
+/** One temperature reading per printer per minute, kept for a week (see TempHistory). */
+export const tempSamples = sqliteTable(
+  'temp_samples',
+  {
+    printerId: text('printer_id')
+      .notNull()
+      .references(() => printers.id, { onDelete: 'cascade' }),
+    /** Epoch ms. */
+    t: integer('t').notNull(),
+    /** A TempSample without `t`, as JSON. */
+    dataJson: text('data_json').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.printerId, t.t] })],
+);

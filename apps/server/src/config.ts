@@ -38,6 +38,11 @@ export interface Config {
   agentUpdatesUrl: string | null;
   /** One more trusted release key (PRINTHUB_AGENT_RELEASE_KEY, raw Ed25519 base64): for testing updates. */
   agentReleaseKey: string | null;
+  /**
+   * Keep each online camera's latest frame fresh in memory, so pages show a picture at once
+   * (PRINTHUB_CAMERA_KEEP_FRESH, default on; `off` fetches frames only when someone looks).
+   */
+  cameraKeepFresh: boolean;
 }
 
 /** Printhub's latest GitHub release, where agent-manifest.json is published. */
@@ -133,6 +138,12 @@ const envSchema = z.object({
     .refine((v) => v === null || /^[A-Za-z0-9+/]{43}=$/.test(v), {
       message: 'PRINTHUB_AGENT_RELEASE_KEY must be a raw Ed25519 public key in base64',
     }),
+  PRINTHUB_CAMERA_KEEP_FRESH: z
+    .string()
+    .optional()
+    .transform((v) => (v ?? 'on').trim().toLowerCase() || 'on')
+    .refine((v) => v === 'on' || v === 'off', { message: 'PRINTHUB_CAMERA_KEEP_FRESH must be on or off' })
+    .transform((v) => v === 'on'),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -165,6 +176,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     maxUploadBytes: e.PRINTHUB_MAX_UPLOAD_MB * 1024 * 1024,
     agentUpdatesUrl: e.PRINTHUB_AGENT_UPDATES,
     agentReleaseKey: e.PRINTHUB_AGENT_RELEASE_KEY,
+    cameraKeepFresh: e.PRINTHUB_CAMERA_KEEP_FRESH,
     maxUploadMb: e.PRINTHUB_MAX_UPLOAD_MB,
     ffmpeg: e.PRINTHUB_FFMPEG,
     go2rtcUrl: e.PRINTHUB_GO2RTC_URL === null ? null : e.PRINTHUB_GO2RTC_URL.replace(/\/+$/, ''),

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { offlineSnapshot } from '@printhub/drivers';
 import type { PrinterSnapshot } from '@printhub/shared';
 import { EventBus } from '../src/bus/event-bus.js';
+import { openDb } from '../src/db/client.js';
+import { printers, tempSamples } from '../src/db/schema.js';
 import { TempHistory } from '../src/telemetry/temp-history.js';
 
 function snap(id: string, bed: number): PrinterSnapshot {
@@ -107,5 +109,75 @@ describe('TempHistory sampling of steady printers', () => {
     vi.advanceTimersByTime(30_000);
     expect(history.samples('p')).toEqual([]);
     history.close();
+  });
+});
+
+describe('TempHistory saved readings', () => {
+  const MIN = 60_000;
+
+  function saved() {
+    let now = 1_000 * 3_600_000;
+    const db = openDb(':memory:');
+    db.insert(printers).values({ id: 'p', name: 'P', driver: 'sim', createdAt: 1 }).run();
+    const bus = new EventBus();
+    const make = () => new TempHistory(bus, () => now, db);
+    let history = make();
+    const feed = (bed: number, state: PrinterSnapshot['state'] = 'idle') =>
+      bus.publish({ type: 'snapshot', snapshot: { ...snap('p', bed), state } });
+    return {
+      db,
+      feed,
+      advance: (ms: number) => (now += ms),
+      history: () => history,
+      restart: () => {
+        history.close();
+        history = make();
+      },
+    };
+  }
+
+  it('saves one reading a minute and serves the longer ranges from them', () => {
+    const { history, feed, advance } = saved();
+    for (let i = 0; i < 90; i++) {
+      feed(20 + i);
+      history().save();
+      advance(MIN);
+    }
+    const sixHours = history().samples('p', '6h');
+    expect(sixHours).toHaveLength(90);
+    expect(sixHours[0]).toMatchObject({ bed: 20, tools: [120], bedTarget: 60, toolTargets: [210] });
+    expect(sixHours.at(-1)!.bed).toBe(109);
+    // a week is thinned to one reading per ten minutes
+    expect(history().samples('p', '7d')).toHaveLength(9);
+    history().close();
+  });
+
+  it('after a restart, the live range starts with the saved minutes instead of empty', () => {
+    const { history, feed, advance, restart } = saved();
+    for (let i = 0; i < 10; i++) {
+      feed(30 + i);
+      history().save();
+      advance(MIN);
+    }
+    restart();
+    expect(history().samples('p').map((s) => s.bed)).toEqual([30, 31, 32, 33, 34, 35, 36, 37, 38, 39]);
+    feed(50);
+    expect(history().samples('p').map((s) => s.bed)).toEqual([30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 50]);
+    history().close();
+  });
+
+  it('saves nothing for an offline printer and drops readings older than a week', () => {
+    const { db, history, feed, advance } = saved();
+    feed(20);
+    history().save();
+    advance(MIN);
+    feed(20, 'offline');
+    history().save();
+    expect(db.select().from(tempSamples).all()).toHaveLength(1);
+    advance(8 * 24 * 3_600_000);
+    feed(25);
+    history().save();
+    expect(db.select().from(tempSamples).all().map((r) => JSON.parse(r.dataJson).bed)).toEqual([25]);
+    history().close();
   });
 });

@@ -65,7 +65,7 @@ describe('printer registry and roles', () => {
     const res = await mkPrinter(admin, [bob.id], { secrets: { accessCode: 'TOPSECRET' } });
     expect(res.statusCode).toBe(201);
     const body = res.json();
-    expect(body).toEqual({ id: expect.any(String), name: 'P1', driver: 'sim', grant: { role: null, estop: false }, agent: null, timelapse: false, activeJob: null });
+    expect(body).toEqual({ id: expect.any(String), name: 'P1', driver: 'sim', grant: { role: null, estop: false }, agent: null, timelapse: true, activeJob: null });
     const row = db.select().from(printers).get()!;
     expect(row.secretsEnc).toMatch(/^v2:/);
     expect(row.secretsEnc).not.toContain('TOPSECRET');
@@ -73,7 +73,7 @@ describe('printer registry and roles', () => {
     expect(JSON.stringify(db.select().from(auditLog).all())).not.toContain('TOPSECRET');
 
     const list = await app.inject({ url: '/api/printers', headers: { cookie: bob.cookie } });
-    expect(list.json()).toEqual([{ id: body.id, name: 'P1', driver: 'sim', grant: { role: 'owner', estop: false }, agent: null, timelapse: false, activeJob: null }]);
+    expect(list.json()).toEqual([{ id: body.id, name: 'P1', driver: 'sim', grant: { role: 'owner', estop: false }, agent: null, timelapse: true, activeJob: null }]);
     const sec = await app.inject({ url: `/api/printers/${body.id}/secrets`, headers: { cookie: bob.cookie } });
     expect(sec.json()).toEqual({ accessCode: 'TOPSECRET' });
   });

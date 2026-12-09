@@ -36,6 +36,17 @@ export interface PrinterSummary {
   activeJob: JobView | null;
 }
 
+/** How far back GET /api/printers/:id/temps?range= reaches. */
+export const TEMP_RANGES = ['30m', '6h', '24h', '7d'] as const;
+export type TempRange = (typeof TEMP_RANGES)[number];
+/** Each range's length and the spacing of its samples, in ms. */
+export const TEMP_RANGE_MS: Record<TempRange, { window: number; step: number }> = {
+  '30m': { window: 30 * 60_000, step: 5_000 },
+  '6h': { window: 6 * 3_600_000, step: 60_000 },
+  '24h': { window: 24 * 3_600_000, step: 60_000 },
+  '7d': { window: 7 * 24 * 3_600_000, step: 10 * 60_000 },
+};
+
 /** One point of a printer's temperature history (GET /api/printers/:id/temps). `t` is epoch ms. */
 export interface TempSample {
   t: number;

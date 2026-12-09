@@ -108,7 +108,7 @@ describe('GET /api/printers/:id/config', () => {
     await app.inject({ method: 'PUT', url: `/api/printers/${id}/access/${bob.id}`, headers: { cookie: admin }, payload: { role: 'operator', estop: false } });
     expect((await get(bob.cookie, `/api/printers/${id}/config`)).statusCode).toBe(403);
     const res = await get(admin, `/api/printers/${id}/config`);
-    expect(res.json()).toEqual({ name: 'P1', driver: 'moonraker', agent: null, model: null, config: HOST, secretKeys: ['apiKey'], requireApproval: true, discordShared: false, timelapse: false, hasDiscordWebhook: false, sharedDiscordConfigured: false });
+    expect(res.json()).toEqual({ name: 'P1', driver: 'moonraker', agent: null, model: null, config: HOST, secretKeys: ['apiKey'], requireApproval: true, discordShared: false, timelapse: true, hasDiscordWebhook: false, sharedDiscordConfigured: false });
     expect(res.body).not.toContain('KEY-OLD');
     await patch(admin, id, { name: 'Renamed' });
     expect(JSON.stringify(db.select().from(auditLog).all())).not.toContain('KEY-OLD');
@@ -129,7 +129,7 @@ describe('PATCH /api/printers/:id', () => {
     expect((await patch(admin, id, { name: 'x' })).statusCode).toBe(404); // admin without a grant has no printer powers
     const ok = await patch(owner.cookie, id, { name: 'Renamed' });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json()).toEqual({ id, name: 'Renamed', driver: 'moonraker', grant: { role: 'owner', estop: false }, agent: null, timelapse: false, activeJob: null });
+    expect(ok.json()).toEqual({ id, name: 'Renamed', driver: 'moonraker', grant: { role: 'owner', estop: false }, agent: null, timelapse: true, activeJob: null });
     const row = db.select().from(auditLog).where(eq(auditLog.action, 'printer_updated')).all();
     expect(row.map((r) => JSON.parse(r.detailJson!))).toEqual([{ fields: ['name'] }]);
     void adminId;

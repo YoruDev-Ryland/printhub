@@ -153,6 +153,26 @@ describe('the printer timelapse setting', () => {
   });
 });
 
+describe('timelapses are on unless turned off', () => {
+  it('a new printer records timelapses', async () => {
+    const { alice } = await boot({ stub: true });
+    const pid = await printer(alice);
+    expect(db.select().from(printers).where(eq(printers.id, pid)).get()!.timelapse).toBe(true);
+    expect(await startOn(alice, pid)).toMatchObject({ timelapse: true, timelapseStatus: 'capturing' });
+  });
+
+  it('turning it on mid-print records the print under way', async () => {
+    const { alice } = await boot({ stub: true });
+    const pid = await printer(alice);
+    toggle(pid, false);
+    const job = await startOn(alice, pid);
+    expect(job).toMatchObject({ timelapse: false, timelapseStatus: null });
+    db.update(jobs).set({ status: 'printing' }).where(eq(jobs.id, job.id)).run();
+    expect((await patch(alice, pid, { timelapse: true })).statusCode).toBe(200);
+    expect(jobRow(job.id)).toMatchObject({ timelapse: true, timelapseStatus: 'capturing' });
+  });
+});
+
 describe('starting a print with timelapses', () => {
   it('records the job as capturing when the printer has the setting and a camera', async () => {
     const { alice } = await boot({ stub: true });
@@ -171,6 +191,7 @@ describe('starting a print with timelapses', () => {
   it('ignores timelapse: true when the printer setting is off', async () => {
     const { alice } = await boot({ stub: true });
     const pid = await printer(alice);
+    toggle(pid, false);
     expect(await startOn(alice, pid, { timelapse: true })).toMatchObject({ timelapse: false, timelapseStatus: null });
   });
 

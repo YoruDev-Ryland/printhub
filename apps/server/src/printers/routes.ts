@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   AGENT_FEATURE_PRINT,
   DriverCommandSchema,
+  TEMP_RANGES,
   can,
   type AdminPrinterSummary,
   type Permission,
@@ -15,7 +16,7 @@ import {
 import { audit } from '../audit/log.js';
 import { requireAdmin, requireUser } from '../auth/guard.js';
 import { parse } from '../auth/routes.js';
-import { meta, printerGrants, printers, users } from '../db/schema.js';
+import { jobs, meta, printerGrants, printers, users } from '../db/schema.js';
 import { HttpError } from '../http-error.js';
 import { CommandStateError, UnsupportedCommandError, type DriverCommand } from '@printhub/drivers';
 import { removeTimelapse } from '../timelapse/store.js';
@@ -100,8 +101,7 @@ export async function printerRoutes(app: FastifyInstance): Promise<void> {
     if (secretsProblem) throw new HttpError(400, secretsProblem);
     const p = createPrinter(db, config.secretKey, req.user!.id, body, app.bus);
     void app.drivers.reload(p.id);
-    // A new printer never records timelapses until its owner turns them on.
-    return reply.code(201).send(summaryFor(db, req.user!.id, { ...p, timelapse: false }));
+    return reply.code(201).send(summaryFor(db, req.user!.id, { ...p, timelapse: true }));
   });
 
   app.get('/api/printers', { preHandler: requireUser }, async (req) => listPrintersFor(db, req.user!.id));
@@ -110,9 +110,10 @@ export async function printerRoutes(app: FastifyInstance): Promise<void> {
     listAdminPrinters(db, req.user!.id),
   );
 
-  app.get<IdParams>('/api/printers/:id/temps', async (req): Promise<TempSample[]> => {
+  app.get<IdParams & { Querystring: { range?: string } }>('/api/printers/:id/temps', async (req): Promise<TempSample[]> => {
     await requirePrinterPermission(req, req.params.id, 'view');
-    return app.temps.samples(req.params.id);
+    const range = TEMP_RANGES.find((r) => r === req.query.range) ?? '30m';
+    return app.temps.samples(req.params.id, range);
   });
 
   app.get<IdParams>('/api/printers/:id/hotends', async (req): Promise<HotendView[]> => {
@@ -167,6 +168,14 @@ export async function printerRoutes(app: FastifyInstance): Promise<void> {
       if (problem) throw new HttpError(400, problem);
     }
     const row = updatePrinter(db, me.id, id, body);
+    if (body.timelapse === true) {
+      // Turned on mid-print: the print under way is recorded from here on.
+      const running = activeJob(db, id);
+      const cameras = app.drivers.snapshot(id)?.capabilities.cameras.length ?? 0;
+      if (running && running.status === 'printing' && running.timelapseStatus === null && cameras > 0) {
+        db.update(jobs).set({ timelapse: true, timelapseStatus: 'capturing' }).where(eq(jobs.id, running.id)).run();
+      }
+    }
     if (body.config !== undefined || body.agentId !== undefined) void app.drivers.reload(id);
     if (body.requireApproval !== undefined) {
       // Entries waiting for approval on this printer may now go ahead (or wait).

@@ -53,6 +53,7 @@ All settings are environment variables, read from `.env`:
 | `PRINTHUB_GO2RTC_URL` | set by `compose.yaml` | The camera relay's API, for printers the hub drives itself. |
 | `PRINTHUB_FFMPEG` | `ffmpeg` | The ffmpeg program for timelapse videos (included in the image). |
 | `PRINTHUB_AGENT_UPDATES` | Printhub's latest GitHub release | Where the hub looks for signed agent releases (a folder URL ending in `/` that holds `agent-manifest.json`), or `off`. |
+| `PRINTHUB_CAMERA_KEEP_FRESH` | `on` | Fetch a frame from every online camera once a minute while its printer prints (every five minutes otherwise), so pages show a recent picture at once. `off` fetches frames only when someone looks. |
 | `PRINTHUB_DATA_DIR` | `/data` | Database, uploaded files, timelapses and backups. |
 
 ## Reaching Printhub over Tailscale

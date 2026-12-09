@@ -40,6 +40,8 @@ export function createPrinter(
           secretsEnc: input.secrets ? encryptSecret(key, JSON.stringify(input.secrets), id) : null,
           createdAt: Date.now(),
           agentId: input.agentId ?? null,
+          // Recorded whenever the printer has a camera; its owners can turn it off.
+          timelapse: true,
         })
         .run();
       for (const userId of ownerIds) {

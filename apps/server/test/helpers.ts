@@ -23,6 +23,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     ffmpeg: 'ffmpeg',
     agentUpdatesUrl: null,
     agentReleaseKey: null,
+    cameraKeepFresh: false,
     ...overrides,
   };
 }

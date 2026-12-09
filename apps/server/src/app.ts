@@ -34,6 +34,7 @@ import { PendingStarts } from './jobs/pending-starts.js';
 import { JobStarter } from './jobs/starter.js';
 import { cameraRoutes } from './cameras/routes.js';
 import { PrinterCameras } from './cameras/backend.js';
+import { FrameKeeper } from './cameras/keeper.js';
 import { Go2rtcClient } from './cameras/go2rtc.js';
 import { TimelapseCapture } from './timelapse/capture.js';
 import { TimelapseRenderer } from './timelapse/render.js';
@@ -149,7 +150,7 @@ export async function buildApp(deps: {
   const agentUpdates = new AgentUpdates({ db, hub: agents, log: app.log, url: config.agentUpdatesUrl, extraKey: config.agentReleaseKey });
   app.decorate('agentUpdates', agentUpdates);
   agentUpdates.start();
-  const temps = new TempHistory(bus);
+  const temps = new TempHistory(bus, Date.now, db, app.log);
   app.decorate('temps', temps);
   const hotends = new HotendLog(db, bus);
   app.decorate('hotends', hotends);
@@ -211,6 +212,8 @@ export async function buildApp(deps: {
   const forgetFrames = bus.subscribe((e) => {
     if (e.type === 'printerRemoved') cameras.forget(e.printerId);
   });
+  const frameKeeper = new FrameKeeper(cameras, bus);
+  if (config.cameraKeepFresh) frameKeeper.start();
   const renderer = new TimelapseRenderer({ db, dataDir: config.dataDir, ffmpeg: config.ffmpeg, log: app.log });
   // Subscribes after the tracker: a snapshot's job row is up to date, and a job's end is recorded, when capture sees it.
   const capture = new TimelapseCapture({ db, bus, cameras, renderer, dataDir: config.dataDir, log: app.log });
@@ -233,8 +236,10 @@ export async function buildApp(deps: {
     notifier.stop();
     outbox.close();
     await drivers.stopAll();
+    temps.save();
     temps.close();
     forgetFrames();
+    frameKeeper.stop();
     hotends.close();
     tracker.stop();
   });
