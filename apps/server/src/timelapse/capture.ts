@@ -6,15 +6,15 @@ import type { Db } from '../db/client.js';
 import { jobs } from '../db/schema.js';
 import { activeJob, getJob } from '../jobs/registry.js';
 import type { TimelapseRenderer } from './render.js';
-import { framesDir, nextFrameIndex, removeTimelapse, writeFrame } from './store.js';
+import { framesDir, nextFrameIndex, removeTimelapse, thinFrames, writeFrame } from './store.js';
 
-/** At most one frame per second per printer. */
-export const MIN_FRAME_INTERVAL_MS = 1000;
-/** Frames per job; past this, capture stops and the render uses what exists. */
-export const MAX_FRAMES = 6000;
-/** Without layer reports, Z must rise this far above the last trigger (z-hops don't count). */
-const Z_STEP_MM = 0.1;
-const Z_EPSILON = 1e-6;
+/** A frame is taken this often while a print runs. */
+export const FRAME_INTERVAL_MS = 10_000;
+/**
+ * Frames kept per job. A print that reaches it drops every other frame and takes them half as often from then
+ * on, so the longest print still fits and time keeps a steady pace through the whole video.
+ */
+export const MAX_FRAMES = 3600;
 const RENDERED_KEPT = 64;
 
 interface Logger {
@@ -22,14 +22,12 @@ interface Logger {
   error(obj: object, msg: string): void;
 }
 
-/** What one printer's current print has triggered and saved so far. */
+/** What one printer's current print has saved so far. */
 interface PrintState {
   jobId: string;
-  layer: number | null;
-  /** The Z of the last Z trigger: the highest Z that triggered. */
-  z: number | null;
-  pct: number | null;
   lastFrameAt: number;
+  /** Time between frames; set with the first frame, doubled each time the frames are thinned. */
+  intervalMs: number | null;
   /** The next frame number; read from disk on the first frame (it continues after a restart). */
   nextIndex: number | null;
   /** Out of disk: no more frames for this job. */
@@ -41,6 +39,13 @@ interface PrintState {
 
 const ended = new Set<string>(ENDED_STATUSES);
 
+/** The frame interval of a print that has run this long: doubled for each time its frames filled up. */
+export function intervalAfter(elapsedMs: number): number {
+  let interval = FRAME_INTERVAL_MS;
+  while (elapsedMs > interval * MAX_FRAMES) interval *= 2;
+  return interval;
+}
+
 /** A Node error code, or the error's class name: never its message, which may quote a camera source or a path. */
 const kindOf = (e: unknown): string => {
   const code = (e as NodeJS.ErrnoException)?.code;
@@ -49,9 +54,9 @@ const kindOf = (e: unknown): string => {
 };
 
 /**
- * Saves one camera frame per layer change while a timelapse job is printing, and queues the render once
- * the job ends. Layers come from the printer's layer report; without one, from Z rising; without that,
- * from each whole percent of progress.
+ * Saves a camera frame every {@link FRAME_INTERVAL_MS} while a timelapse job is printing (not while it is
+ * paused), and queues the render once the job ends. Frames follow the clock, not layers: printers report
+ * layers and Z too differently to pace a video by them.
  */
 export class TimelapseCapture {
   private readonly db: Db;
@@ -118,13 +123,14 @@ export class TimelapseCapture {
     if (!job || job.status !== 'printing' || !job.timelapse || this.rendered.has(job.id)) return;
     let st = this.prints.get(s.printerId);
     if (st?.jobId !== job.id) {
-      st = { jobId: job.id, layer: null, z: null, pct: null, lastFrameAt: -Infinity, nextIndex: null, stopped: false, warned: new Set(), fetching: null };
+      st = { jobId: job.id, lastFrameAt: -Infinity, intervalMs: null, nextIndex: null, stopped: false, warned: new Set(), fetching: null };
       this.prints.set(s.printerId, st);
     }
-    if (!this.triggered(st, s.job)) return;
-    if (st.stopped || (st.nextIndex !== null && st.nextIndex > MAX_FRAMES) || st.fetching) return;
+    if (st.stopped || st.fetching) return;
     const now = this.now();
-    if (now - st.lastFrameAt < MIN_FRAME_INTERVAL_MS) return;
+    // A print picked up again after a restart has been thinned as often as its age says.
+    st.intervalMs ??= intervalAfter(job.startedAt === null ? 0 : now - job.startedAt);
+    if (now - st.lastFrameAt < st.intervalMs) return;
     st.lastFrameAt = now;
     const state = st;
     const run = async (): Promise<void> => {
@@ -135,24 +141,6 @@ export class TimelapseCapture {
       }
     };
     state.fetching = this.track(run());
-  }
-
-  /** Whether this report starts a new layer; records it either way. */
-  private triggered(st: PrintState, job: NonNullable<PrinterSnapshot['job']>): boolean {
-    if (job.layer !== null) {
-      const changed = job.layer !== st.layer;
-      st.layer = job.layer;
-      return changed;
-    }
-    if (job.zMm !== null) {
-      if (st.z !== null && job.zMm - st.z < Z_STEP_MM - Z_EPSILON) return false;
-      st.z = job.zMm;
-      return true;
-    }
-    const pct = Math.floor(job.progressPct);
-    const changed = pct !== st.pct;
-    st.pct = pct;
-    return changed;
   }
 
   private async capture(printerId: string, cameraId: string, st: PrintState): Promise<void> {
@@ -167,8 +155,11 @@ export class TimelapseCapture {
     const dir = framesDir(this.dataDir, jobId);
     try {
       st.nextIndex ??= await nextFrameIndex(dir);
-      const index = st.nextIndex;
-      if (index > MAX_FRAMES) return;
+      let index = st.nextIndex;
+      if (index > MAX_FRAMES) {
+        index = (await thinFrames(dir)) + 1;
+        st.intervalMs = (st.intervalMs ?? FRAME_INTERVAL_MS) * 2;
+      }
       // A deleted printer or timelapse must not get its folder back from a frame that was already in flight.
       if (!this.stillCapturing(jobId)) return;
       await writeFrame(dir, index, jpeg);

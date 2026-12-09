@@ -8,6 +8,8 @@ type ViewState = 'connecting' | 'playing' | 'unavailable' | 'relay';
 
 /** After a drop that looks passing (the camera still answers), try once more on our own after this long. */
 export const AUTO_RETRY_MS = 3_000;
+/** A stream that played this long was working: its next drop gets an automatic retry again. */
+export const STEADY_MS = 15_000;
 
 /**
  * A live camera through the hub: go2rtc's player (MSE, falling back to MJPEG) on
@@ -15,7 +17,8 @@ export const AUTO_RETRY_MS = 3_000;
  * behind a spinner (while connecting) or behind the message, so the box is never black. "Camera unavailable" with
  * Retry when the stream fails, and a setup hint when the hub has no camera relay. When the socket drops but the
  * camera still answers (a hub restart, say), it retries once by itself after a few seconds; it gets another
- * automatic retry only after it has played again. The stream closes on unmount and while the tab is hidden,
+ * automatic retry only after it has played steadily for a while, so a stream that keeps dropping ends at
+ * Retry and never flickers forever. The stream closes on unmount and while the tab is hidden,
  * and reopens when the tab is visible again.
  */
 export function CameraView({
@@ -47,14 +50,18 @@ export function CameraView({
     const el = document.createElement(CAMERA_TAG) as PrinthubVideoRTC;
     let alive = true;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let steadyTimer: ReturnType<typeof setTimeout> | undefined;
     wanted.current = true;
     autoRetries.current = 1;
     el.onplayer = (e) => {
       if (!alive) return;
+      clearTimeout(steadyTimer);
       if (e === 'connecting') {
         setState('connecting');
       } else if (e === 'playing') {
-        autoRetries.current = 1;
+        steadyTimer = setTimeout(() => {
+          autoRetries.current = 1;
+        }, STEADY_MS);
         setState('playing');
       } else {
         wanted.current = false;
@@ -83,6 +90,7 @@ export function CameraView({
     return () => {
       alive = false;
       clearTimeout(retryTimer);
+      clearTimeout(steadyTimer);
       document.removeEventListener('visibilitychange', onVisibility);
       el.onplayer = null;
       el.stop();

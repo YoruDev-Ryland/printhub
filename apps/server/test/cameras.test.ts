@@ -608,6 +608,27 @@ describe('relay', () => {
     expect(upstream.closedWith).not.toBeNull();
   });
 
+  it('a browser that falls behind misses MJPEG pictures instead of losing the stream', () => {
+    const browser = new MockSocket();
+    const upstream = new MockSocket();
+    const onSkip = vi.fn();
+    relay(browser as unknown as WebSocket, upstream as unknown as WebSocket, { onSkip });
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+    upstream.emit('message', jpeg, true);
+    browser.bufferedAmount = 5 * 1024 * 1024;
+    upstream.emit('message', jpeg, true);
+    upstream.emit('message', jpeg, true);
+    expect(browser.sent).toHaveLength(1);
+    expect(onSkip).toHaveBeenCalledTimes(2);
+    expect(browser.closedWith).toBeNull();
+    // text (go2rtc's replies) still goes through, and pictures again once the browser caught up
+    browser.bufferedAmount = 300 * 1024;
+    upstream.emit('message', Buffer.from('{"type":"mjpeg"}'), false);
+    browser.bufferedAmount = 0;
+    upstream.emit('message', jpeg, true);
+    expect(browser.sent).toHaveLength(3);
+  });
+
   it('either side closing closes the other', () => {
     const browser = new MockSocket();
     const upstream = new MockSocket();

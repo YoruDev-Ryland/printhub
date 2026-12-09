@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { storeIo } from '../files/store.js';
 
@@ -40,7 +40,7 @@ export async function nextFrameIndex(dir: string): Promise<number> {
 
 export async function writeFrame(dir: string, index: number, jpeg: Buffer): Promise<void> {
   await mkdir(dir, { recursive: true });
-  const file = join(dir, `${String(index).padStart(6, '0')}.jpg`);
+  const file = join(dir, frameName(index));
   try {
     await storeIo.writeFrame(file, jpeg);
   } catch (e) {
@@ -48,6 +48,25 @@ export async function writeFrame(dir: string, index: number, jpeg: Buffer): Prom
     await rm(file, { force: true }).catch(() => undefined);
     throw e;
   }
+}
+
+const frameName = (index: number): string => `${String(index).padStart(6, '0')}.jpg`;
+
+/** Renames the frames to 000001.jpg, 000002.jpg, ... in order, closing any gaps. Returns how many there are. */
+export async function packFrames(dir: string): Promise<number> {
+  const names = await listFrames(dir);
+  for (const [i, name] of names.entries()) {
+    // Names only ever move down, so a target is always free.
+    if (name !== frameName(i + 1)) await rename(join(dir, name), join(dir, frameName(i + 1)));
+  }
+  return names.length;
+}
+
+/** Drops every other frame (the first stays) and renumbers the rest. Returns how many are left. */
+export async function thinFrames(dir: string): Promise<number> {
+  const names = await listFrames(dir);
+  for (const [i, name] of names.entries()) if (i % 2 === 1) await rm(join(dir, name), { force: true });
+  return packFrames(dir);
 }
 
 /** rm -rf of the job's timelapse folder; a missing one is fine. */

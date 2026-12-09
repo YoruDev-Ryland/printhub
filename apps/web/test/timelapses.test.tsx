@@ -86,7 +86,7 @@ describe('Timelapse settings', () => {
     });
     const toggle = await screen.findByRole('switch', { name: 'Record a timelapse of every print' });
     expect(screen.getByRole('heading', { name: 'Timelapses' })).toBeInTheDocument();
-    expect(screen.getByText('Takes a camera picture at each layer and makes a video when the print ends.')).toBeInTheDocument();
+    expect(screen.getByText('Takes a camera picture every few seconds and makes a video when the print ends.')).toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     await user.click(toggle);
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH' && c.path === '/api/printers/v1')?.body).toEqual({ timelapse: true }));
@@ -124,7 +124,7 @@ describe('Timelapse switch while the camera is unknown', () => {
     });
     const toggle = await screen.findByRole('switch', { name: 'Record a timelapse of every print' });
     expect(toggle).toBeEnabled();
-    expect(screen.getByText('Takes a camera picture at each layer and makes a video when the print ends.')).toBeInTheDocument();
+    expect(screen.getByText('Takes a camera picture every few seconds and makes a video when the print ends.')).toBeInTheDocument();
     expect(screen.queryByText('This printer has no camera.')).not.toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@ import { openDb, type Db } from '../src/db/client.js';
 import { jobs, printers } from '../src/db/schema.js';
 import { storeIo } from '../src/files/store.js';
 import { framesDir, nextFrameIndex, posterPath, removeTimelapse, timelapseDir, videoPath, writeFrame } from '../src/timelapse/store.js';
-import { TimelapseRenderer, spawnFfmpeg, type FfmpegRunner } from '../src/timelapse/render.js';
+import { TimelapseRenderer, playbackFps, spawnFfmpeg, type FfmpegRunner } from '../src/timelapse/render.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -79,7 +79,35 @@ describe('timelapse store', () => {
   });
 });
 
+describe('playback speed', () => {
+  it('shows 30 frames a second, fewer for a short print so it still lasts about 8 s, never under 10', () => {
+    expect(playbackFps(2)).toBe(10);
+    expect(playbackFps(80)).toBe(10);
+    expect(playbackFps(120)).toBe(15);
+    expect(playbackFps(240)).toBe(30);
+    expect(playbackFps(3600)).toBe(30);
+  });
+});
+
 describe('TimelapseRenderer', () => {
+  it('closes gaps in the frame numbers before rendering, so no frame is left out', async () => {
+    const s = setup();
+    const id = job(s.db);
+    mkdirSync(framesDir(s.dataDir, id), { recursive: true });
+    for (const i of [1, 2, 5, 9]) await writeFrame(framesDir(s.dataDir, id), i, Buffer.from(`frame-${i}`));
+    let seen: string[] = [];
+    const run: FfmpegRunner = vi.fn(async (_bin, _args, { cwd }) => {
+      seen = readdirSync(join(cwd, 'frames')).sort();
+      writeFileSync(join(cwd, 'timelapse.mp4.tmp'), Buffer.alloc(10, 1));
+    });
+    const r = new TimelapseRenderer({ db: s.db, dataDir: s.dataDir, ffmpeg: 'ffmpeg', run, log });
+    r.enqueue(id);
+    await r.idle();
+    expect(seen).toEqual(['000001.jpg', '000002.jpg', '000003.jpg', '000004.jpg']);
+    expect(statusOf(s.db, id).timelapseFrames).toBe(4);
+    expect(readFileSync(posterPath(s.dataDir, id), 'utf8')).toBe('frame-9');
+  });
+
   const make = (s: ReturnType<typeof setup>, run: FfmpegRunner, timeoutMs?: number) =>
     new TimelapseRenderer({ db: s.db, dataDir: s.dataDir, ffmpeg: 'ffmpeg', run, log, timeoutMs });
 
@@ -110,7 +138,7 @@ describe('TimelapseRenderer', () => {
     expect(bin).toBe('ffmpeg');
     expect(opts.cwd).toBe(timelapseDir(s.dataDir, id));
     expect(args).toEqual([
-      '-y', '-nostdin', '-loglevel', 'error', '-framerate', '30', '-i', 'frames/%06d.jpg',
+      '-y', '-nostdin', '-loglevel', 'error', '-framerate', '10', '-i', 'frames/%06d.jpg', '-r', '30',
       '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '23',
       '-movflags', '+faststart', '-an', '-threads', '2', '-f', 'mp4', 'timelapse.mp4.tmp',

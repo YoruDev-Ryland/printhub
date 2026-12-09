@@ -47,7 +47,7 @@ export function TimelapseSettings({ printerId, view, hasCamera }: { printerId: s
         <p className="field-hint" id={`${id}-hint`}>
           {locked
             ? 'This printer has no camera.'
-            : 'Takes a camera picture at each layer and makes a video when the print ends.'}
+            : 'Takes a camera picture every few seconds and makes a video when the print ends.'}
         </p>
       </div>
       {save.isError && <FormError>{save.error.message}</FormError>}

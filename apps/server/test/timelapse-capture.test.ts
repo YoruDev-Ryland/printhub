@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { CameraTimeout, CameraUnavailable, type CameraBackend } from '../src/cam
 import { openDb, type Db } from '../src/db/client.js';
 import { jobs, printers } from '../src/db/schema.js';
 import { storeIo } from '../src/files/store.js';
-import { MAX_FRAMES, TimelapseCapture } from '../src/timelapse/capture.js';
+import { FRAME_INTERVAL_MS, MAX_FRAMES, TimelapseCapture, intervalAfter } from '../src/timelapse/capture.js';
 import type { TimelapseRenderer } from '../src/timelapse/render.js';
 import { framesDir, writeFrame } from '../src/timelapse/store.js';
 
@@ -50,7 +50,7 @@ function setup(opts: { timelapse?: boolean; dataDir?: string; db?: Db; jobId?: s
   capture.start();
   const dir = framesDir(dataDir, jobId);
 
-  /** Publishes one snapshot, then lets any frame it started finish; the clock moves 2 s by default. */
+  /** Publishes one snapshot, then lets any frame it started finish; the clock moves one frame interval by default. */
   async function snap(p: Progress, o: { state?: PrinterSnapshot['state']; advanceMs?: number } = {}) {
     const snapshot = {
       printerId: 'p1',
@@ -60,7 +60,7 @@ function setup(opts: { timelapse?: boolean; dataDir?: string; db?: Db; jobId?: s
     } as unknown as PrinterSnapshot;
     bus.publish({ type: 'snapshot', snapshot });
     await capture.idle();
-    t += o.advanceMs ?? 2_000;
+    t += o.advanceMs ?? FRAME_INTERVAL_MS;
   }
 
   /** Moves the job's row and announces it like the job tracker does. */
@@ -85,12 +85,17 @@ function setup(opts: { timelapse?: boolean; dataDir?: string; db?: Db; jobId?: s
 }
 
 describe('timelapse capture', () => {
-  it('takes one frame per new layer while printing', async () => {
+  it('takes a frame every interval while printing, whatever the printer reports', async () => {
     const s = setup();
-    for (const layer of [1, 2, 2, 3]) await s.snap({ layer });
-    expect(s.saved()).toEqual(['000001.jpg', '000002.jpg', '000003.jpg']);
+    // the same layer, a z-hop down, no progress: none of it matters
+    await s.snap({ layer: 1 });
+    await s.snap({ layer: 1 });
+    await s.snap({ zMm: 10 });
+    await s.snap({ zMm: 0.2 });
+    await s.snap({});
+    expect(s.saved()).toEqual(['000001.jpg', '000002.jpg', '000003.jpg', '000004.jpg', '000005.jpg']);
     expect(s.frame).toHaveBeenCalledWith('p1', 'cam0');
-    expect(s.row().timelapseFrames).toBe(3);
+    expect(s.row().timelapseFrames).toBe(5);
   });
 
   it('takes no frames while paused and continues once resumed', async () => {
@@ -105,29 +110,13 @@ describe('timelapse capture', () => {
     expect(s.saved()).toEqual(['000001.jpg', '000002.jpg']);
   });
 
-  it('falls back to Z rising at least 0.1 mm above the highest Z so far, ignoring z-hops', async () => {
+  it('takes nothing between intervals', async () => {
     const s = setup();
-    const seen: number[] = [];
-    for (const zMm of [0.2, 0.4, 0.45, 0.6, 1.0, 0.6, 0.8, 1.1]) {
-      const before = s.saved().length;
-      await s.snap({ zMm });
-      if (s.saved().length > before) seen.push(zMm);
-    }
-    expect(seen).toEqual([0.2, 0.4, 0.6, 1.0, 1.1]);
-  });
-
-  it('falls back to one frame per whole percent without layer or Z', async () => {
-    const s = setup();
-    for (const progressPct of [0, 0.4, 0.9, 1, 1.5, 2.2, 2.9, 4]) await s.snap({ progressPct });
-    expect(s.saved()).toHaveLength(4); // 0, 1, 2, 4
-  });
-
-  it('takes at most one frame per second', async () => {
-    const s = setup();
-    await s.snap({ layer: 1 }, { advanceMs: 500 });
-    await s.snap({ layer: 2 }, { advanceMs: 600 });
+    await s.snap({ layer: 1 }, { advanceMs: FRAME_INTERVAL_MS / 2 });
+    await s.snap({ layer: 2 }, { advanceMs: FRAME_INTERVAL_MS / 2 - 1 });
+    await s.snap({ layer: 3 }, { advanceMs: 1 });
     expect(s.saved()).toHaveLength(1);
-    await s.snap({ layer: 3 });
+    await s.snap({ layer: 4 });
     expect(s.saved()).toHaveLength(2);
   });
 
@@ -136,7 +125,7 @@ describe('timelapse capture', () => {
     let release!: (b: Buffer) => void;
     s.frame.mockImplementationOnce(() => new Promise<Buffer>((r) => (release = r)));
     s.bus.publish({ type: 'snapshot', snapshot: snapshotAt(1) });
-    s.tick(5_000);
+    s.tick(FRAME_INTERVAL_MS * 2);
     s.bus.publish({ type: 'snapshot', snapshot: snapshotAt(2) });
     expect(s.frame).toHaveBeenCalledTimes(1);
     release(Buffer.from('jpeg'));
@@ -144,17 +133,30 @@ describe('timelapse capture', () => {
     expect(s.saved()).toEqual(['000001.jpg']);
   });
 
-  it('stops at the frame cap and still renders', async () => {
+  it('a full set of frames is thinned to every other one, and frames come half as often from then on', async () => {
     const s = setup();
     mkdirSync(s.dir, { recursive: true });
-    await writeFrame(s.dir, MAX_FRAMES - 1, Buffer.from('x'));
-    await s.snap({ layer: 1 });
-    await s.snap({ layer: 2 });
-    await s.snap({ layer: 3 });
-    expect(s.saved()).toEqual([name(MAX_FRAMES - 1), name(MAX_FRAMES)]);
-    expect(s.frame).toHaveBeenCalledTimes(1);
+    for (let i = 1; i <= MAX_FRAMES; i++) writeFileSync(join(s.dir, name(i)), String(i));
+    await s.snap({});
+    // frames 1, 3, 5, ... stay as 1, 2, 3, ..., and the new one follows
+    expect(s.saved()).toHaveLength(MAX_FRAMES / 2 + 1);
+    expect(readFileSync(join(s.dir, name(2)), 'utf8')).toBe('3');
+    expect(readFileSync(join(s.dir, name(MAX_FRAMES / 2)), 'utf8')).toBe(String(MAX_FRAMES - 1));
+    expect(readFileSync(join(s.dir, name(MAX_FRAMES / 2 + 1)), 'utf8')).toBe('jpeg');
+    expect(s.row().timelapseFrames).toBe(MAX_FRAMES / 2 + 1);
+    await s.snap({});
+    expect(s.saved()).toHaveLength(MAX_FRAMES / 2 + 1); // one interval is no longer enough
+    await s.snap({});
+    expect(s.saved()).toHaveLength(MAX_FRAMES / 2 + 2);
     await s.setStatus('finished');
     expect(s.enqueue).toHaveBeenCalledExactlyOnceWith('j1');
+  });
+
+  it('a long print picked up after a restart keeps its slower pace', () => {
+    expect(intervalAfter(0)).toBe(FRAME_INTERVAL_MS);
+    expect(intervalAfter(FRAME_INTERVAL_MS * MAX_FRAMES)).toBe(FRAME_INTERVAL_MS);
+    expect(intervalAfter(FRAME_INTERVAL_MS * MAX_FRAMES + 1)).toBe(FRAME_INTERVAL_MS * 2);
+    expect(intervalAfter(FRAME_INTERVAL_MS * MAX_FRAMES * 3)).toBe(FRAME_INTERVAL_MS * 4);
   });
 
   it('a failing camera skips frames and keeps capturing', async () => {

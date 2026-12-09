@@ -5,7 +5,7 @@ import { and, eq, notInArray, or } from 'drizzle-orm';
 import { JOB_ACTIVE } from '@printhub/shared';
 import type { Db } from '../db/client.js';
 import { jobs } from '../db/schema.js';
-import { framesDir, listFrames, posterPath, removeTimelapse, timelapseDir, videoPath } from './store.js';
+import { framesDir, listFrames, packFrames, posterPath, removeTimelapse, timelapseDir, videoPath } from './store.js';
 
 export type FfmpegRunner = (bin: string, args: string[], opts: { cwd: string; signal: AbortSignal }) => Promise<void>;
 
@@ -18,12 +18,26 @@ const RENDER_TIMEOUT_MS = 15 * 60_000;
 const KILL_GRACE_MS = 5_000;
 const TMP_NAME = 'timelapse.mp4.tmp';
 
-const ffmpegArgs = [
+/** The video plays this many frames a second when there are enough of them. */
+export const FULL_FPS = 30;
+/** With fewer frames they are shown longer, down to this many a second, so a short print still lasts a while. */
+export const SLOWEST_FPS = 10;
+/** The length a short print's video is stretched towards. */
+export const SHORT_VIDEO_S = 8;
+
+/** How many frames a second a video of this many frames shows. */
+export function playbackFps(frames: number): number {
+  return Math.min(FULL_FPS, Math.max(SLOWEST_FPS, Math.round(frames / SHORT_VIDEO_S)));
+}
+
+const ffmpegArgs = (frames: number): string[] => [
   '-y',
   '-nostdin',
   '-loglevel', 'error',
-  '-framerate', '30',
+  '-framerate', String(playbackFps(frames)),
   '-i', 'frames/%06d.jpg',
+  // The file itself is always 30 fps (slower input repeats frames), which every player handles.
+  '-r', String(FULL_FPS),
   '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
   '-c:v', 'libx264',
   '-pix_fmt', 'yuv420p',
@@ -226,6 +240,8 @@ export class TimelapseRenderer {
     this.currentAbort = null;
     let ctl: AbortController | undefined;
     try {
+      // ffmpeg reads 000001.jpg onwards and stops at the first gap, so close any first.
+      await packFrames(framesDir(this.dataDir, jobId));
       const names = await listFrames(framesDir(this.dataDir, jobId));
       if (this.abandoned) return;
       if (names.length < 2) {
@@ -238,7 +254,7 @@ export class TimelapseRenderer {
       this.currentAbort = abort;
       const timer = setTimeout(() => abort.abort(), this.timeoutMs);
       try {
-        await this.run(this.ffmpeg, ffmpegArgs, { cwd: dir, signal: abort.signal });
+        await this.run(this.ffmpeg, ffmpegArgs(names.length), { cwd: dir, signal: abort.signal });
       } finally {
         clearTimeout(timer);
       }

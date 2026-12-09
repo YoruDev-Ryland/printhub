@@ -14,7 +14,7 @@ Printhub runs as one Docker container plus a camera relay. It is meant for a pri
 - **Queue**: line prints up for a busy printer or for any compatible printer, with owner approval for operators' prints. Queued prints start when the printer is free and its bed is confirmed clear.
 - **Notifications**: ntfy on your phone or desktop, and Discord posts per printer, for finished and failed prints, pauses and errors, beds to clear, approval requests and maintenance.
 - **History, stats and filament cost**: every print, including prints started at the printer, with who printed it, how it ended, the filament used and what it cost.
-- **Timelapses**: a picture at each layer, made into a video when the print ends.
+- **Timelapses**: a picture every few seconds, made into a smooth video when the print ends.
 - **Maintenance reminders**: tasks per printer counted in print hours, prints or days.
 - **Simulated printers** to try it without hardware.
 

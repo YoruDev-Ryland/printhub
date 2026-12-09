@@ -21,8 +21,22 @@ const POLICY_VIOLATION = 1008;
 const INTERNAL_ERROR = 1011;
 const TRY_AGAIN_LATER = 1013;
 
-/** A browser with more than this queued is too slow for live video: its camera socket is closed (1013). */
+/**
+ * A browser with more than this queued is too slow for the video stream: its camera socket is closed (1013).
+ * Only for streams that can't lose a piece (MSE); see {@link BROWSER_SKIP_BUFFERED} for MJPEG.
+ */
 export const BROWSER_MAX_BUFFERED = 4 * 1024 * 1024;
+/**
+ * An MJPEG stream is whole pictures, so a browser with more than this queued just misses the next picture:
+ * a slow link (a phone on mobile data, a camera sending 20 Mbit/s) gets fewer frames a second, not a closed
+ * stream.
+ */
+export const BROWSER_SKIP_BUFFERED = 256 * 1024;
+
+/** A whole JPEG picture (it starts with the SOI marker), which is what go2rtc sends in MJPEG mode. */
+function isJpeg(data: RawData): boolean {
+  return Buffer.isBuffer(data) && data.length > 2 && data[0] === 0xff && data[1] === 0xd8;
+}
 /** Browser messages sent before the camera side is open (go2rtc's player sends its codecs right away). */
 const MAX_EARLY_MESSAGES = 16;
 
@@ -53,15 +67,17 @@ function sanitize(data: RawData): RawData | string {
 
 /**
  * Pipes a browser socket and a camera socket (go2rtc's /api/ws, directly or through an agent) both ways,
- * keeping each frame's type. Either side closing closes the other. A browser that falls more than
- * {@link BROWSER_MAX_BUFFERED} behind is closed with 1013. Returns a function that closes both.
+ * keeping each frame's type. Either side closing closes the other. A browser that falls behind misses MJPEG
+ * pictures ({@link BROWSER_SKIP_BUFFERED}); one that falls more than {@link BROWSER_MAX_BUFFERED} behind on
+ * anything else is closed with 1013. Returns a function that closes both.
  */
 export function relay(
   browser: WebSocket,
   upstream: WebSocket,
-  opts: { maxBuffered?: number } = {},
+  opts: { maxBuffered?: number; skipBuffered?: number; onSkip?: () => void } = {},
 ): (code: number, reason: string) => void {
   const maxBuffered = opts.maxBuffered ?? BROWSER_MAX_BUFFERED;
+  const skipBuffered = opts.skipBuffered ?? BROWSER_SKIP_BUFFERED;
   let done = false;
   const closeBoth = (code: number, reason: string): void => {
     if (done) return;
@@ -71,6 +87,10 @@ export function relay(
   };
   upstream.on('message', (data, isBinary) => {
     if (done || browser.readyState !== browser.OPEN) return;
+    if (isBinary && browser.bufferedAmount > skipBuffered && isJpeg(data)) {
+      opts.onSkip?.();
+      return;
+    }
     if (browser.bufferedAmount > maxBuffered) {
       closeBoth(TRY_AGAIN_LATER, 'Viewer is too slow');
       return;
@@ -191,9 +211,13 @@ export async function cameraRoutes(app: FastifyInstance): Promise<void> {
         else early.push({ data, isBinary });
       };
       socket.on('message', onEarly);
-      socket.on('close', () => {
+      const openedAt = Date.now();
+      let skipped = 0;
+      socket.on('close', (code) => {
         ended = true;
         unsubscribe();
+        // Why a stream ended is invisible to the browser's user, so it is written down here.
+        req.log.info({ printerId, cameraId: cam, code, seconds: Math.round((Date.now() - openedAt) / 1000), skipped }, 'camera stream ended');
       });
 
       backend.openStream(printerId, cam).then(
@@ -204,7 +228,7 @@ export async function cameraRoutes(app: FastifyInstance): Promise<void> {
             upstream.close(1000, 'viewer left');
             return;
           }
-          closeBoth = relay(socket, upstream);
+          closeBoth = relay(socket, upstream, { onSkip: () => skipped++ });
           for (const m of early.splice(0)) upstream.send(m.data, { binary: m.isBinary });
         },
         (err: unknown) => {
