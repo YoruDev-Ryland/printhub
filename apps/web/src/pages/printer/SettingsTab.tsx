@@ -95,6 +95,7 @@ function SettingsForm({
   canManage,
   detectedModel,
   hasCamera,
+  readOnly,
 }: {
   printerId: string;
   view: PrinterConfigView;
@@ -102,6 +103,8 @@ function SettingsForm({
   /** What the printer itself reports, shown as the model field's placeholder. */
   detectedModel: string | null;
   hasCamera: boolean | null;
+  /** The printer takes no commands (a Bambu without Developer Mode): say what that means and how to change it. */
+  readOnly: boolean;
 }) {
   const me = useCurrentUser();
   // Moving a printer hands its secrets to another agent: the server allows it only to a site admin who also
@@ -279,6 +282,22 @@ function SettingsForm({
         </div>
       </form>
 
+      {readOnly && (
+        <section className="panel panel-pad settings-section" aria-labelledby="set-readonly">
+          <h3 className="panel-title" id="set-readonly">
+            Control from Printhub
+          </h3>
+          <p className="field-hint">
+            This printer is connected read-only. Printhub shows its status, camera, filament and temperatures, keeps its
+            print history and statistics, records timelapses, tracks maintenance and sends notifications.
+          </p>
+          <p className="field-hint">
+            To also start, pause and cancel prints and change temperatures from here, turn on <b>Developer Mode</b> on the
+            printer’s screen (Settings, then LAN Only Mode). Developer Mode needs LAN Only Mode, which cuts the printer off
+            from Bambu Handy and the cloud, so leave it off if you rely on them.
+          </p>
+        </section>
+      )}
       <TimelapseSettings printerId={printerId} view={view} hasCamera={hasCamera} />
 
       <DiscordSettings printerId={printerId} view={view} />
@@ -365,7 +384,7 @@ export function SettingsTab() {
         </div>
       )}
       {/* After a save the config is re-read; the form then compares against what the server stored. */}
-      {view.data && <SettingsForm printerId={printer.id} view={view.data} canManage={allowed} detectedModel={snapshot?.info.model ?? null} hasCamera={!snapshot || snapshot.state === 'offline' ? null : snapshot.capabilities.cameras.length > 0} />}
+      {view.data && <SettingsForm printerId={printer.id} view={view.data} canManage={allowed} detectedModel={snapshot?.info.model ?? null} hasCamera={!snapshot || snapshot.state === 'offline' ? null : snapshot.capabilities.cameras.length > 0} readOnly={Boolean(snapshot?.capabilities.readOnlyReason)} />}
     </>
   );
 }

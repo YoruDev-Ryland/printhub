@@ -6,7 +6,8 @@ import { usePrinter } from '../PrinterDetail';
 
 /** Runtime over time as a small line; the figure beside it says the same in words. */
 function RuntimeLine({ history }: { history: HotendSample[] }) {
-  if (history.length < 2) return <span className="hot-spark hot-spark-empty">Collecting history…</span>;
+  // One reading draws no line: leave the space empty until the runtime has moved on.
+  if (history.length < 2) return <span className="hot-spark" aria-hidden="true" />;
   const t0 = history[0]!.at;
   const span = Math.max(1, history.at(-1)!.at - t0);
   const values = history.map((s) => s.runtimeS);

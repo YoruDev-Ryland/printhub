@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { cameraSocketPath, probeCamera } from '../lib/camera';
+import { useLatestFrame } from '../lib/frames';
 import { CAMERA_TAG, defineCameraElement, type PrinthubVideoRTC } from './camera-element';
 import { CameraOffIcon } from './Icons';
 
@@ -10,7 +11,8 @@ export const AUTO_RETRY_MS = 3_000;
 
 /**
  * A live camera through the hub: go2rtc's player (MSE, falling back to MJPEG) on
- * /api/printers/:id/cameras/:cam/ws. Shows a labelled skeleton while connecting, "Camera unavailable" with
+ * /api/printers/:id/cameras/:cam/ws. Until the stream plays, the camera's most recent frame shows blurred
+ * behind a spinner (while connecting) or behind the message, so the box is never black. "Camera unavailable" with
  * Retry when the stream fails, and a setup hint when the hub has no camera relay. When the socket drops but the
  * camera still answers (a hub restart, say), it retries once by itself after a few seconds; it gets another
  * automatic retry only after it has played again. The stream closes on unmount and while the tab is hidden,
@@ -38,6 +40,7 @@ export function CameraView({
   const autoRetries = useRef(1);
   const [state, setState] = useState<ViewState>('connecting');
   const url = cameraSocketPath(printerId, cameraId);
+  const last = useLatestFrame(printerId, cameraId);
 
   useEffect(() => {
     defineCameraElement();
@@ -99,8 +102,10 @@ export function CameraView({
   return (
     <div className={`cam camview camview-${fit} ${className}`.trim()} data-state={state}>
       <div ref={host} className="camview-media" aria-hidden={!playing} />
+      {!playing && last && <img className="camview-last" src={last.url} alt="" decoding="sync" />}
       {state === 'connecting' && (
         <div className="camview-over camview-connecting" role="status" aria-label={`Connecting to ${label}`}>
+          <span className="spinner" aria-hidden="true" />
           <span className="camview-label">{label}</span>
         </div>
       )}

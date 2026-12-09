@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { cameraFramePath, THUMB_REFRESH_MS, usePageVisible } from '../lib/camera';
+import { THUMB_REFRESH_MS, usePageVisible } from '../lib/camera';
+import { loadFrame, useLatestFrame } from '../lib/frames';
 import { CameraOffIcon } from './Icons';
 
 /**
@@ -23,17 +24,7 @@ export function NoCameraTile({
   );
 }
 
-/** The newest frame the hub kept for this camera, as an object URL, and when it was taken; null if none. */
-async function loadLatest(printerId: string, cameraId: string, signal: AbortSignal): Promise<{ url: string; at: number } | null> {
-  const res = await fetch(`${cameraFramePath(printerId, cameraId)}?latest=1`, { signal, cache: 'no-store' });
-  if (!res.ok) return null;
-  const at = Number(res.headers.get('x-frame-at'));
-  const blob = await res.blob();
-  if (blob.size === 0) return null;
-  return { url: URL.createObjectURL(blob), at: Number.isFinite(at) && at > 0 ? at : Date.now() };
-}
-
-/** "5 min ago" over a kept frame that is a minute old or more. */
+/** "5 min ago" over a frame that is a minute old or more. */
 function ageText(at: number, now: number): string | null {
   const min = Math.floor((now - at) / 60_000);
   if (min < 1) return null;
@@ -43,10 +34,11 @@ function ageText(at: number, now: number): string | null {
 }
 
 /**
- * A camera's latest frame. It opens with the newest frame the hub kept for this camera, so a picture shows at
- * once (with its age if it's a minute old or more), then loads a fresh one (`frame.jpeg?t=<n>`), refreshed every
- * 10 s only while it is on screen and the tab is visible. A frame that fails, with no kept frame to fall back on,
- * shows the neutral no-camera tile, never a broken image; the next refresh tries again.
+ * A camera's latest frame. It paints at once with the newest frame this tab or the hub already has (with its
+ * age if it's a minute old or more), then loads fresh ones every 10 s, only while it is on screen and the tab
+ * is visible. Each new frame is decoded before it replaces the one showing, so the picture never blanks. With
+ * no frame yet it shows a quiet placeholder; when the camera fails and there is nothing to fall back on, the
+ * neutral no-camera tile, never a broken image. The next refresh tries again.
  */
 export function CameraThumb({
   printerId,
@@ -62,35 +54,10 @@ export function CameraThumb({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [kept, setKept] = useState<{ url: string; at: number } | null>(null);
-  /** null until the kept frame has answered (or turned out to be fresh enough on its own). */
-  const [stamp, setStamp] = useState<number | null>(null);
-  const [freshShown, setFreshShown] = useState(false);
+  const frame = useLatestFrame(printerId, cameraId);
   const [onScreen, setOnScreen] = useState(false);
   const [failed, setFailed] = useState(false);
   const pageVisible = usePageVisible();
-
-  useEffect(() => {
-    const ctl = new AbortController();
-    let url: string | null = null;
-    loadLatest(printerId, cameraId, ctl.signal)
-      .then((k) => {
-        if (ctl.signal.aborted) return;
-        if (k) {
-          url = k.url;
-          setKept(k);
-        }
-        // A kept frame from the last few seconds is as good as a fresh one: the next refresh brings a newer one.
-        if (!k || Date.now() - k.at >= THUMB_REFRESH_MS) setStamp(Date.now());
-      })
-      .catch(() => {
-        if (!ctl.signal.aborted) setStamp(Date.now());
-      });
-    return () => {
-      ctl.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [printerId, cameraId]);
 
   useEffect(() => {
     const el = ref.current;
@@ -107,31 +74,38 @@ export function CameraThumb({
   }, []);
 
   useEffect(() => {
+    setFailed(false);
     if (!onScreen || !pageVisible) return;
-    const t = setInterval(() => setStamp(Date.now()), THUMB_REFRESH_MS);
-    return () => clearInterval(t);
-  }, [onScreen, pageVisible]);
+    const ctl = new AbortController();
+    let busy = false;
+    const refresh = () => {
+      if (busy) return;
+      busy = true;
+      loadFrame(printerId, cameraId, { signal: ctl.signal })
+        .then((f) => {
+          if (!ctl.signal.aborted) setFailed(f === null);
+        })
+        .catch(() => {
+          if (!ctl.signal.aborted) setFailed(true);
+        })
+        .finally(() => {
+          busy = false;
+        });
+    };
+    refresh();
+    const t = setInterval(refresh, THUMB_REFRESH_MS);
+    return () => {
+      clearInterval(t);
+      ctl.abort();
+    };
+  }, [printerId, cameraId, onScreen, pageVisible]);
 
-  const showKept = kept !== null && !freshShown;
-  const age = showKept ? ageText(kept.at, Date.now()) : null;
+  const age = frame ? ageText(frame.at, Date.now()) : null;
   return (
-    <div ref={ref} className={`cam cam-thumb${compact ? ' cam-compact' : ''} ${className}`.trim()}>
-      {showKept && <img src={kept.url} alt={alt} decoding="async" />}
-      {stamp !== null && (
-        <img
-          src={`${cameraFramePath(printerId, cameraId)}?t=${stamp}`}
-          alt={showKept ? '' : alt}
-          decoding="async"
-          hidden={failed || !freshShown}
-          onError={() => setFailed(true)}
-          onLoad={() => {
-            setFailed(false);
-            setFreshShown(true);
-          }}
-        />
-      )}
+    <div ref={ref} className={`cam cam-thumb${frame || failed ? '' : ' cam-wait'}${compact ? ' cam-compact' : ''} ${className}`.trim()}>
+      {frame && <img src={frame.url} alt={alt} decoding="sync" />}
       {age && <span className="cam-age">{age}</span>}
-      {failed && !showKept && <NoCameraTile compact={compact} className="cam-fill" />}
+      {failed && !frame && <NoCameraTile compact={compact} className="cam-fill" />}
     </div>
   );
 }

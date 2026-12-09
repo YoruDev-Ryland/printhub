@@ -241,12 +241,6 @@
   stroke: var(--acc);
   stroke-width: 1.5;
 }
-.hot-spark-empty {
-  display: flex;
-  align-items: center;
-  color: var(--ink3);
-  font-size: 12px;
-}
 .hot-time {
   display: flex;
   flex-direction: column;
@@ -295,10 +289,12 @@
   .hot-row {
     grid-template-columns: 10px minmax(0, 1fr) auto;
   }
-  .hot-spark,
-  .hot-spark-empty {
+  .hot-spark {
     grid-column: 2 / -1;
     grid-row: 2;
+  }
+  span.hot-spark {
+    display: none;
   }
   .hot-sw {
     grid-row: 1 / span 2;

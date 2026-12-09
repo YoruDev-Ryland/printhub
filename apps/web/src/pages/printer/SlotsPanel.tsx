@@ -27,21 +27,38 @@ export function SlotsPanel({ slots, tools = [], units = [] }: { slots: FilamentS
               </h3>
             )}
             <ul className="pd-slots" aria-label={g.name}>
-              {g.slots.map((slot, i) => (
-                <li key={slot.id} className={`pd-slot${slot.active ? ' pd-slot-act' : ''}`}>
-                  <i
-                    className={slot.colorHex ? undefined : 'pd-slot-empty'}
-                    style={slot.colorHex ? { background: slot.colorHex } : undefined}
-                    aria-hidden="true"
-                  />
-                  <b>{slot.material ?? 'Unknown'}</b>
-                  {slot.brand && slot.brand !== slot.material && <span className="pd-slot-brand">{slot.brand}</span>}
-                  <span>{slotLabel(slot, i)}</span>
-                  {slot.remainingPct !== null && <span className="num">{Math.round(slot.remainingPct)}% left</span>}
-                  {feeds(slot) && <span className="pd-slot-feeds">→ {feeds(slot)}</span>}
-                  {slot.active && <em className="pd-slot-use">In use</em>}
-                </li>
-              ))}
+              {g.slots.map((slot, i) => {
+                const pct = slot.remainingPct === null ? null : Math.round(slot.remainingPct);
+                const feeding = feeds(slot);
+                return (
+                  <li key={slot.id} className={`pd-slot${slot.active ? ' pd-slot-act' : ''}`}>
+                    <i
+                      className={slot.colorHex ? undefined : 'pd-slot-empty'}
+                      style={slot.colorHex ? { background: slot.colorHex } : undefined}
+                      aria-hidden="true"
+                    />
+                    <div className="pd-slot-main">
+                      <span className="pd-slot-name">
+                        <b>{slot.material ?? 'Unknown'}</b>
+                        {slot.brand && slot.brand !== slot.material && <span className="pd-slot-brand">{slot.brand}</span>}
+                        {slot.active && <em className="pd-slot-use">In use</em>}
+                      </span>
+                      <span className="pd-slot-where">
+                        {slotLabel(slot, i)}
+                        {feeding && <span className="pd-slot-feeds">→ {feeding}</span>}
+                      </span>
+                    </div>
+                    {pct !== null && (
+                      <div className="pd-slot-left">
+                        <span className="num">{pct}% left</span>
+                        <span className="pd-slot-meter" aria-hidden="true">
+                          <span style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+                        </span>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         );

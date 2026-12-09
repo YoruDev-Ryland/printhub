@@ -16,6 +16,7 @@ import type {
   PrinterSummary,
   QueueEntryView,
   Role,
+  TempRange,
   TempSample,
   UserDirectoryEntry,
   UserSummary,
@@ -140,7 +141,7 @@ export const endpoints = {
       body: typeof cmd === 'string' ? { kind: cmd } : cmd,
     }),
   /** Up to 30 minutes of temperatures, one sample per 5 s, oldest first. */
-  temps: (printerId: string) => api<TempSample[]>(`/api/printers/${enc(printerId)}/temps`),
+  temps: (printerId: string, range: TempRange = '30m') => api<TempSample[]>(`/api/printers/${enc(printerId)}/temps?range=${range}`),
   /** Every hotend the printer has reported, most used first, with its recorded runtime. */
   hotends: (printerId: string) => api<HotendView[]>(`/api/printers/${enc(printerId)}/hotends`),
   access: (printerId: string) => api<PrinterAccessEntry[]>(`/api/printers/${enc(printerId)}/access`),

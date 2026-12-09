@@ -86,6 +86,16 @@ describe('Hotends on the Maintenance tab', () => {
     expect(within(table).getAllByRole('row')[1]?.textContent).toBe('HA000135024');
   });
 
+  it('draws no line and no placeholder text for a hotend with a single reading', async () => {
+    await open('/printers/b1/maintenance', [bambu], [readOnly({ hotends: [hot('HA0001')] })], {
+      'GET /api/printers/b1/hotends': () => ({ status: 200, body: [view(hot('HA0001'), { history: [{ at: Date.now() - HOUR, runtimeS: 3600 }] })] }),
+    });
+    const section = await screen.findByRole('region', { name: 'Hotends' });
+    expect(within(section).getByText('1.0 h')).toBeInTheDocument();
+    expect(within(section).queryByText(/Collecting history/)).not.toBeInTheDocument();
+    expect(section.querySelector('svg.hot-spark')).toBeNull();
+  });
+
   it('says the printer is offline instead of guessing where a hotend is', async () => {
     await open('/printers/b1/maintenance', [bambu], [snapshot('b1', { state: 'offline', job: null })], {
       'GET /api/printers/b1/hotends': () => ({ status: 200, body: [view(hot('HA0001'))] }),

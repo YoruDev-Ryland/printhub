@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useOutletContext, useParams } from 'react-router
 import { can, type PrinterSnapshot, type PrinterSummary } from '@printhub/shared';
 import { EmptyState } from '../components/EmptyState';
 import { FormError } from '../components/Field';
-import { AlertIcon, StopIcon } from '../components/Icons';
+import { StopIcon } from '../components/Icons';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LiveBanner } from '../components/LiveBanner';
 import { StateBadge } from '../components/StateBadge';
@@ -173,7 +173,7 @@ function DetailSkeleton() {
 }
 
 /**
- * /printers/:id: header (name, state, driver · firmware · agent, latency, job actions), the read-only banner
+ * /printers/:id: header (name, state, driver · firmware · agent, latency, job actions)
  * and the tabs. The tab content (Overview, Access, Settings) renders in the outlet with the printer and its
  * live snapshot as context.
  */
@@ -224,7 +224,6 @@ export function PrinterDetail() {
   }
 
   const snapshot = live.snapshots.get(printer.id) ?? null;
-  const readOnly = snapshot?.capabilities.readOnlyReason ?? null;
   const latency = snapshot?.state !== 'offline' ? snapshot?.info.latencyMs : null;
   const context: PrinterContext = { printer, snapshot };
 
@@ -248,13 +247,6 @@ export function PrinterDetail() {
         </div>
         {snapshot && <HeaderActions printer={printer} snapshot={snapshot} />}
       </div>
-      {readOnly && (
-        <div className="pd-banner" role="note">
-          <AlertIcon />
-          <b>Read-only</b>
-          <span>{readOnly}</span>
-        </div>
-      )}
       <Tabs printer={printer} />
       <Outlet context={context} />
     </>

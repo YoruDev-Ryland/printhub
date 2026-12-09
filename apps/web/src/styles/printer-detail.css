@@ -74,26 +74,6 @@
   gap: var(--s2);
 }
 
-.pd-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin-top: var(--s4);
-  padding: 10px 14px;
-  border-radius: var(--r);
-  background: var(--fault-dim);
-  color: var(--ink2);
-  font-size: 13px;
-}
-.pd-banner svg {
-  flex: none;
-  color: var(--fault-ink);
-}
-.pd-banner b {
-  color: var(--ink);
-  font-weight: 500;
-}
-
 /* ---------- tabs: links, the current one underlined ---------- */
 .ptabs {
   display: flex;
@@ -449,6 +429,15 @@ span.pd-camera {
 .pd-chead .pd-h2 {
   margin: 0;
 }
+.pd-chead .seg {
+  order: 3;
+  margin-left: auto;
+}
+.seg-sm .seg-item {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
 .pd-legend {
   display: flex;
   flex-wrap: wrap;
@@ -618,17 +607,9 @@ span.pd-camera {
   color: var(--ink3);
   font: 12px var(--font-mono);
 }
-.pd-ctl-ro {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.pd-ctl-ro b {
-  color: var(--ink);
-  font-weight: 500;
-}
-.pd-ctl-ro span {
-  color: var(--ink3);
+.pd-ctl-note {
+  margin-top: var(--s2);
+  font-size: 12px;
 }
 /* speed levels: the name over a full-width segmented control */
 .pd-ctl-levels {
@@ -801,63 +782,98 @@ span.pd-camera {
 }
 .pd-slots {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s2);
+  gap: 1px;
+  overflow: hidden;
+  border-radius: var(--s2);
+  background: var(--line);
+  box-shadow: inset 0 0 0 1px var(--line);
   list-style: none;
 }
+/* One row per slot: nothing is cut off, however narrow the panel. */
 .pd-slot {
-  position: relative;
-  min-width: 0;
-  padding: var(--s2);
-  border-radius: var(--s2);
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: var(--s3);
+  align-items: center;
+  padding: 9px var(--s3);
   background: var(--canvas);
-  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink3);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .pd-slot-act {
-  box-shadow: inset 0 0 0 1.5px var(--ink);
+  box-shadow: inset 2px 0 0 var(--ink);
 }
 .pd-slot i {
   display: block;
-  height: 20px;
-  margin-bottom: 7px;
-  border-radius: var(--r-xs);
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
   box-shadow: inset 0 0 0 1px var(--swatch-edge);
 }
 .pd-slot i.pd-slot-empty {
   background: repeating-linear-gradient(135deg, var(--raise2) 0 2px, transparent 2px 4px);
 }
-.pd-slot b {
-  display: block;
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.pd-slot-main {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
 }
-.pd-slot span {
-  display: block;
+.pd-slot-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+}
+.pd-slot b {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
 }
 .pd-slotgrp-env {
   font-weight: 400;
 }
-.pd-slot .pd-slot-brand {
-  overflow: hidden;
+.pd-slot-brand {
   color: var(--ink2);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.pd-slot .pd-slot-feeds {
-  color: var(--ink2);
+  overflow-wrap: anywhere;
 }
 .pd-slot-use {
-  display: block;
-  margin-top: 2px;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  background: var(--raise2);
   color: var(--ink);
+  font-size: 11px;
   font-style: normal;
   font-weight: 500;
+  white-space: nowrap;
+}
+.pd-slot-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.pd-slot-feeds {
+  color: var(--ink2);
+}
+.pd-slot-left {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.pd-slot-meter {
+  display: block;
+  width: 56px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--raise2);
+}
+.pd-slot-meter span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink3);
 }
 
 /* ---------- people ---------- */
@@ -912,9 +928,6 @@ span.pd-camera {
   }
   .pd-jpct {
     font-size: 32px;
-  }
-  .pd-slots {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .pd-camera {
     margin: 0 calc(-1 * var(--s4));

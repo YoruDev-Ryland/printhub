@@ -161,13 +161,15 @@ describe('Printer detail page', () => {
     await vi.waitFor(() => expect(posted(calls)).toContainEqual({ kind: 'setLight', on: true }));
   });
 
-  it('shows the read-only reason as a banner and offers no adjustments', async () => {
+  it('a read-only printer has no banner and offers no adjustments, with a quiet pointer to Settings', async () => {
     const base = snapshot('c5');
     const snap = { ...base, capabilities: { ...base.capabilities, readOnlyReason: 'Needs Bambu Developer Mode' } };
     await renderDetail('/printers/c5', [summary('c5', 'Creator 5 Pro')], [snap]);
-    expect((await screen.findAllByText('Needs Bambu Developer Mode')).length).toBeGreaterThan(0);
-    // the panel stays for the light and the reason, but offers no heater, fan or speed controls
-    const controls = screen.getByRole('region', { name: 'Controls' });
+    // the panel stays for the light, but offers no heater, fan or speed controls
+    const controls = await screen.findByRole('region', { name: 'Controls' });
+    expect(within(controls).getByText(/Connected read-only/)).toBeInTheDocument();
+    expect(screen.queryByText('Needs Bambu Developer Mode')).not.toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(within(controls).queryByRole('spinbutton')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Emergency stop' })).not.toBeInTheDocument();
@@ -223,6 +225,25 @@ describe('Printer detail page', () => {
     const table = within(chart).getByRole('table');
     expect(within(table).getByRole('row', { name: /T1 152 160/ })).toBeInTheDocument();
     expect(within(table).getByRole('row', { name: /Bed 60 60/ })).toBeInTheDocument();
+  });
+
+  it('the temperature chart reaches back 6 hours, a day or a week from the hub’s saved readings', async () => {
+    const { calls, fetchMock } = await renderDetail('/printers/c5', [summary('c5', 'Creator 5 Pro')], [snapshot('c5')], {
+      'GET /api/printers/c5/temps': () => ({ status: 200, body: TEMPS }),
+    });
+    const chart = await screen.findByRole('region', { name: 'Temperatures' });
+    const ranges = within(chart).getByLabelText('Temperature history range');
+    expect(within(ranges).getAllByRole('radio').map((r) => r.textContent)).toEqual(['30 min', '6 h', '24 h', '7 days']);
+    expect(within(ranges).getByRole('radio', { name: '30 min' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(chart).getByText('30 min ago')).toBeInTheDocument();
+    const asked = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((u) => u.includes('/temps'));
+    expect(asked()).toEqual(['/api/printers/c5/temps?range=30m']);
+
+    await userEvent.setup().click(within(ranges).getByRole('radio', { name: '24 h' }));
+    await vi.waitFor(() => expect(asked()).toContain('/api/printers/c5/temps?range=24h'));
+    expect(await within(chart).findByText('24 h ago')).toBeInTheDocument();
+    expect(within(chart).getByRole('group', { name: /Temperature chart for the last 24 hours/ })).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === '/api/printers/c5/temps')).toHaveLength(2);
   });
 
   it('keeps drawing to "now" for a printer that holds steady and sends no new snapshots', async () => {

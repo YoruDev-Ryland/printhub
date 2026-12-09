@@ -233,12 +233,6 @@ export function ControlsPanel({ printer, snapshot }: { printer: PrinterSummary; 
     <section className="panel panel-pad pd-ctl" aria-label="Controls">
       <h2 className="pd-h2">Controls</h2>
       {reason && <p className="pd-ctl-reason">{reason} Controls come back when it reconnects.</p>}
-      {readOnly && (
-        <p className="pd-ctl-reason pd-ctl-ro">
-          <b>{readOnly}</b>
-          <span>See Bambu Lab printers in the Printhub README.</span>
-        </p>
-      )}
       {nothing ? (
         // an offline printer reports no capabilities: the reason above says enough
         !offline && !readOnly && <p className="pd-muted">This printer takes no adjustments from Printhub.</p>
@@ -306,6 +300,7 @@ export function ControlsPanel({ printer, snapshot }: { printer: PrinterSummary; 
           {light && <LightRow printerId={id} on={snapshot.light ?? false} />}
         </fieldset>
       )}
+      {readOnly && !offline && <p className="pd-muted pd-ctl-note">Connected read-only. The Settings tab explains how to control more from here.</p>}
     </section>
   );
 }

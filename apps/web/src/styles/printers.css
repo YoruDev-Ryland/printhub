@@ -117,8 +117,53 @@
   animation: fade-in var(--dur) var(--ease);
 }
 .camview-connecting {
-  align-items: flex-start;
-  justify-content: flex-end;
+  animation: fade-in var(--dur) var(--ease);
+}
+.camview-connecting .camview-label {
+  position: absolute;
+  left: var(--s3);
+  bottom: var(--s3);
+}
+/* The camera's last frame, out of focus, behind the spinner or the message until the stream plays. */
+.camview-last {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: blur(14px) brightness(0.9);
+  transform: scale(1.08);
+}
+.camview-cover .camview-last {
+  object-fit: cover;
+}
+.camview-last ~ .camview-over,
+:root[data-theme='light'] .camview-last ~ .camview-over {
+  background: color-mix(in srgb, var(--scrim) 45%, transparent);
+  color: var(--on-scrim);
+}
+.spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: pulse 1.4s ease-in-out infinite !important;
+    animation-iteration-count: infinite !important;
+    animation-duration: 1.4s !important;
+  }
+}
+/* A thumbnail with no frame yet. */
+.cam-wait {
   animation: pulse 1.4s ease-in-out infinite;
 }
 .camview-label {

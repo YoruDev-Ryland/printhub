@@ -134,22 +134,24 @@ describe('Printers page', () => {
     );
   });
 
-  it('shows the read-only reason as a chip', async () => {
+  it('does not label read-only printers: that is explained in the printer’s settings', async () => {
     await renderPrinters(
       [summary('x', 'Bambu X1C')],
       [snapshot('x', { capabilities: { ...snapshot('x').capabilities, readOnlyReason: 'Needs Bambu Developer Mode' } })],
     );
-    expect(await screen.findByText('Needs Bambu Developer Mode')).toBeInTheDocument();
+    await screen.findByRole('article', { name: 'Bambu X1C' });
+    expect(screen.queryByText('Needs Bambu Developer Mode')).not.toBeInTheDocument();
   });
 
-  it('read-only attention printers explain why instead of offering buttons', async () => {
+  it('read-only attention printers say where to act instead of offering buttons', async () => {
     const caps = { ...snapshot('x').capabilities, readOnlyReason: 'Needs Bambu Developer Mode' };
     await renderPrinters(
       [summary('x', 'Bambu X1C')],
       [snapshot('x', { state: 'paused', error: RUNOUT, capabilities: caps })],
     );
     const card = await screen.findByRole('article', { name: 'Bambu X1C' });
-    expect(within(card).getByText('Needs Bambu Developer Mode')).toBeInTheDocument();
+    expect(within(card).getByText('Resume or cancel this print on the printer.')).toBeInTheDocument();
+    expect(within(card).queryByText('Needs Bambu Developer Mode')).not.toBeInTheDocument();
     // only the ⋯ menu (Manage access); no command buttons
     expect(within(card).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More actions for Bambu X1C']);
     expect(within(card).queryByText(/an owner needs to/i)).not.toBeInTheDocument();

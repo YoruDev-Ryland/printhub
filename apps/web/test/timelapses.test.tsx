@@ -93,6 +93,21 @@ describe('Timelapse settings', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Record a timelapse of every print' })).toHaveAttribute('aria-checked', 'true'));
   });
 
+  it('a read-only printer’s settings say what works and how to control more', async () => {
+    const base = withCamera(snapshot('v1'));
+    await settings(config(), [{ ...base, capabilities: { ...base.capabilities, readOnlyReason: 'Needs Bambu Developer Mode' } }]);
+    const section = (await screen.findByRole('heading', { name: 'Control from Printhub' })).closest('section')!;
+    expect(section).toHaveTextContent(/connected read-only/);
+    expect(section).toHaveTextContent(/records timelapses/);
+    expect(section).toHaveTextContent(/Developer Mode/);
+  });
+
+  it('says nothing about read-only for a printer that takes commands', async () => {
+    await settings(config());
+    await screen.findByRole('heading', { name: 'Timelapses' });
+    expect(screen.queryByRole('heading', { name: 'Control from Printhub' })).not.toBeInTheDocument();
+  });
+
   it('is disabled with a hint when the printer has no camera', async () => {
     await settings(config(), [snapshot('v1')]);
     const toggle = await screen.findByRole('switch', { name: 'Record a timelapse of every print' });

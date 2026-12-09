@@ -186,7 +186,7 @@ const twoTools: PrinterSnapshot['tools'] = [
 ];
 
 describe('Bambu printer detail', () => {
-  it('read-only Bambu shows only the light switch and the reason', async () => {
+  it('read-only Bambu shows only the light switch and a pointer to Settings', async () => {
     const snap = snapshot('b1', {
       tools: twoTools,
       light: false,
@@ -205,8 +205,8 @@ describe('Bambu printer detail', () => {
     expect(within(controls).queryByRole('spinbutton')).not.toBeInTheDocument();
     expect(within(controls).queryByRole('slider')).not.toBeInTheDocument();
     expect(within(controls).queryByRole('radio')).not.toBeInTheDocument();
-    expect(within(controls).getByText(/Needs Bambu Developer Mode/)).toBeInTheDocument();
-    expect(within(controls).getByText(/See Bambu Lab printers in the Printhub README/)).toBeInTheDocument();
+    expect(within(controls).getByText(/Connected read-only/)).toBeInTheDocument();
+    expect(within(controls).queryByText(/Needs Bambu Developer Mode/)).not.toBeInTheDocument();
     expect(within(controls).queryByRole('link')).not.toBeInTheDocument();
     await userEvent.setup().click(within(controls).getByRole('switch', { name: 'Light' }));
     await vi.waitFor(() => expect(posted(calls)).toEqual([{ kind: 'setLight', on: true }]));

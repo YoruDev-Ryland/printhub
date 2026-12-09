@@ -193,7 +193,9 @@ function AttentionCard({ printer, attention }: { printer: FleetPrinter; attentio
   const bedStep = snap.state === 'finished' || snap.state === 'error' || (snap.state === 'idle' && !snap.bedClear);
   const canConfirm = !readOnly && bedStep && can(printer.grant, 'confirmBedClear');
   const note = readOnly
-    ? null
+    ? snap.state === 'paused'
+      ? 'Resume or cancel this print on the printer.'
+      : null
     : snap.state === 'paused' && !canResume
       ? printer.activeJob?.user
         ? `${printer.activeJob.user.username} or an owner needs to resume this print.`
@@ -250,7 +252,6 @@ function AttentionCard({ printer, attention }: { printer: FleetPrinter; attentio
               {cmd.busy === 'confirmBedClear' ? BUSY_LABEL.confirmBedClear : 'Confirm bed clear'}
             </button>
           )}
-          {readOnly && <span className="chip chip-flat">{readOnly}</span>}
           {note && <span className="attn-note">{note}</span>}
           {snap.job && (
             <span className="attn-meta">
@@ -424,7 +425,6 @@ function RowMenu({ printer, onEstop }: { printer: FleetPrinter; onEstop: () => v
 function PrinterRow({ printer }: { printer: FleetPrinter }) {
   const snap = printer.snapshot;
   const cmd = usePrinterCommand(printer.id, snap);
-  const readOnly = snap?.capabilities.readOnlyReason;
   const quiet = !snap || snap.state === 'offline' || snap.state === 'idle';
   return (
     <article className={`prow${quiet ? ' prow-quiet' : ''}`} aria-label={printer.name}>
@@ -438,7 +438,6 @@ function PrinterRow({ printer }: { printer: FleetPrinter }) {
         </div>
         <div className="prow-md">{printerSubtitle(printer)}</div>
         <QueueBedConfirm printer={printer} />
-        {readOnly && <span className="chip">{readOnly}</span>}
         {cmd.busy === 'estop' && <div className="prow-md">Stopping…</div>}
         {cmd.error && (
           <p className="prow-error" role="alert">
@@ -467,7 +466,6 @@ function PrinterRow({ printer }: { printer: FleetPrinter }) {
 function PrinterCard({ printer }: { printer: FleetPrinter }) {
   const snap = printer.snapshot;
   const cmd = usePrinterCommand(printer.id, snap);
-  const readOnly = snap?.capabilities.readOnlyReason;
   const quiet = !snap || snap.state === 'offline' || snap.state === 'idle';
   const job = snap?.job;
   const active = (snap?.state === 'printing' || snap?.state === 'paused') && job && !isPreparing(printer.activeJob);
@@ -511,7 +509,6 @@ function PrinterCard({ printer }: { printer: FleetPrinter }) {
         <QueueBedConfirm printer={printer} />
         <div className="pcard-foot">
           {snap && <FilamentSwatches slots={snap.slots} />}
-          {readOnly && <span className="chip chip-flat">{readOnly}</span>}
           {by && <span className="pcard-by">{by}</span>}
         </div>
         {cmd.busy === 'estop' && <div className="prow-md">Stopping…</div>}

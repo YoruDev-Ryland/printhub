@@ -1,15 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { PrinterSnapshot, TempSample } from '@printhub/shared';
+import { ToggleGroup } from 'radix-ui';
+import { TEMP_RANGES, TEMP_RANGE_MS, type PrinterSnapshot, type TempRange, type TempSample } from '@printhub/shared';
 import { endpoints } from '../../lib/api';
 import { queryKeys } from '../../lib/session';
 
-/** The chart's time window and sample spacing: the hub keeps the same. */
-export const WINDOW_MS = 30 * 60_000;
-export const SAMPLE_MS = 5_000;
+/** The live range's time window and sample spacing: the hub keeps the same. */
+export const WINDOW_MS = TEMP_RANGE_MS['30m'].window;
+export const SAMPLE_MS = TEMP_RANGE_MS['30m'].step;
 const HOLD_SLACK_MS = 500;
-/** A hole in the data longer than this breaks the line instead of bridging it. */
-const GAP_MS = 20_000;
+/** A range's other ranges are refetched this often; the live one is fed from snapshots. */
+const REFETCH_MS = 60_000;
+/**
+ * A hole in the data longer than this breaks the line instead of bridging it. Saved readings are a minute
+ * apart (ten in the week view), and they lead the live range after a hub restart.
+ */
+const gapFor = (range: TempRange): number => Math.max(150_000, TEMP_RANGE_MS[range].step * 2.5);
+
+const RANGE_LABEL: Record<TempRange, { tab: string; words: string; axis: [string, string] }> = {
+  '30m': { tab: '30 min', words: 'the last 30 minutes', axis: ['30 min ago', '15 min'] },
+  '6h': { tab: '6 h', words: 'the last 6 hours', axis: ['6 h ago', '3 h'] },
+  '24h': { tab: '24 h', words: 'the last 24 hours', axis: ['24 h ago', '12 h'] },
+  '7d': { tab: '7 days', words: 'the last 7 days', axis: ['7 days ago', '3.5 days'] },
+};
+const isRange = (v: string): v is TempRange => (TEMP_RANGES as readonly string[]).includes(v);
 /** Categorical slots for tools, in fixed order (tokens.css --chart-1…4). More tools fold into the table. */
 const TOOL_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)'];
 
@@ -41,13 +55,20 @@ export function sampleOf(s: PrinterSnapshot): TempSample {
 }
 
 /**
- * The last 30 minutes: seeded from GET /temps, then one live snapshot every 5 s at most. Drivers publish only
+ * One range of history. The last 30 minutes: seeded from GET /temps, then one live snapshot every 5 s at most.
+ * The longer ranges come from the hub's saved readings alone and are refetched every minute. Drivers publish only
  * on change, so while the printer isn't offline the latest snapshot is also sampled again every 5 s
  * (sample-and-hold): a printer holding steady still draws a line that reaches "now", and the window slides.
  * Live samples carry this browser's clock. A refetch of the history replaces the seed; newer live samples stay.
  */
-function useTempHistory(printerId: string, snapshot: PrinterSnapshot | null) {
-  const seed = useQuery({ queryKey: queryKeys.temps(printerId), queryFn: () => endpoints.temps(printerId) });
+function useTempHistory(printerId: string, snapshot: PrinterSnapshot | null, range: TempRange) {
+  const isLive = range === '30m';
+  const window = TEMP_RANGE_MS[range].window;
+  const seed = useQuery({
+    queryKey: queryKeys.temps(printerId, range),
+    queryFn: () => endpoints.temps(printerId, range),
+    refetchInterval: isLive ? false : REFETCH_MS,
+  });
   const [live, setLive] = useState<TempSample[]>([]);
   const seedLast = useRef(0);
   seedLast.current = seed.data?.at(-1)?.t ?? 0;
@@ -78,10 +99,10 @@ function useTempHistory(printerId: string, snapshot: PrinterSnapshot | null) {
   }, [append]);
 
   const fromSeed = seed.data ?? [];
-  const merged = [...fromSeed, ...live.filter((x) => x.t > seedLast.current)];
+  const merged = isLive ? [...fromSeed, ...live.filter((x) => x.t > seedLast.current)] : fromSeed;
   const end = Math.max(Date.now(), merged.at(-1)?.t ?? 0);
-  const samples = merged.filter((x) => x.t >= end - WINDOW_MS);
-  return { samples, end, pending: seed.isPending && live.length === 0, error: seed.isError ? seed.error.message : null };
+  const samples = merged.filter((x) => x.t >= end - window);
+  return { samples, end, window, pending: seed.isPending && (!isLive || live.length === 0), error: seed.isError ? seed.error.message : null };
 }
 
 function seriesFor(samples: TempSample[], snapshot: PrinterSnapshot | null): { plotted: Series[]; all: Series[] } {
@@ -115,7 +136,7 @@ function yMaxFor(samples: TempSample[], series: Series[]): number {
 }
 
 /** A line through the samples, broken where a value is missing or the data has a hole. */
-function linePath(samples: TempSample[], f: (s: TempSample) => number | null, x: (t: number) => number, y: (v: number) => number) {
+function linePath(samples: TempSample[], f: (s: TempSample) => number | null, x: (t: number) => number, y: (v: number) => number, gap: number) {
   let d = '';
   let prevT: number | null = null;
   let run = 0;
@@ -131,7 +152,7 @@ function linePath(samples: TempSample[], f: (s: TempSample) => number | null, x:
       prevT = null;
       continue;
     }
-    const joined = prevT !== null && s.t - prevT <= GAP_MS;
+    const joined = prevT !== null && s.t - prevT <= gap;
     if (!joined) closeRun();
     d += `${joined ? 'L' : 'M'}${x(s.t).toFixed(1)},${y(v).toFixed(1)}`;
     run++;
@@ -142,7 +163,7 @@ function linePath(samples: TempSample[], f: (s: TempSample) => number | null, x:
 }
 
 /** Targets are set points: draw them as steps. A target of 0 means the heater is off, so nothing is drawn. */
-function targetPath(samples: TempSample[], f: (s: TempSample) => number | null, x: (t: number) => number, y: (v: number) => number) {
+function targetPath(samples: TempSample[], f: (s: TempSample) => number | null, x: (t: number) => number, y: (v: number) => number, gap: number) {
   let d = '';
   let prev: { t: number; v: number } | null = null;
   for (const s of samples) {
@@ -151,7 +172,7 @@ function targetPath(samples: TempSample[], f: (s: TempSample) => number | null, 
       prev = null;
       continue;
     }
-    if (prev && s.t - prev.t <= GAP_MS) d += `H${x(s.t).toFixed(1)}V${y(v).toFixed(1)}`;
+    if (prev && s.t - prev.t <= gap) d += `H${x(s.t).toFixed(1)}V${y(v).toFixed(1)}`;
     else d += `M${x(s.t).toFixed(1)},${y(v).toFixed(1)}`;
     prev = { t: s.t, v };
   }
@@ -160,24 +181,30 @@ function targetPath(samples: TempSample[], f: (s: TempSample) => number | null, 
 
 const deg = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v)}°`);
 
-function ago(ms: number): string {
+/** "now", "40 s ago", "12 min ago"; from an hour back, the clock time ("Tue 14:05"). */
+function ago(ms: number, at: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return s <= 5 ? 'now' : `${s} s ago`;
-  return `${Math.round(s / 60)} min ago`;
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  return new Date(at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
 /**
- * Temperatures over the last 30 minutes: one 2px line per heater, its target dashed in the same colour.
+ * Temperatures over the last 30 minutes, or 6 hours, a day or a week from the hub's saved readings: one 2px
+ * line per heater, its target dashed in the same colour.
  * Hover (or focus and arrow keys) reads every heater at one moment; a visually hidden table carries the
  * latest values for screen readers. Hand-rolled SVG: no chart library for three lines.
  */
 export function TempChart({ printerId, snapshot }: { printerId: string; snapshot: PrinterSnapshot | null }) {
-  const { samples, end, pending, error } = useTempHistory(printerId, snapshot);
+  const [range, setRange] = useState<TempRange>('30m');
+  const { samples, end, window, pending, error } = useTempHistory(printerId, snapshot, range);
+  const gap = gapFor(range);
+  const label = RANGE_LABEL[range];
   const [hover, setHover] = useState<number | null>(null);
   const { plotted, all } = seriesFor(samples, snapshot);
   const yMax = yMaxFor(samples, plotted);
-  const start = end - WINDOW_MS;
-  const x = (t: number) => ((t - start) / WINDOW_MS) * W;
+  const start = end - window;
+  const x = (t: number) => ((t - start) / window) * W;
   const y = (v: number) => H - PAD_B - (v / yMax) * (H - PAD_T - PAD_B);
   const step = yMax <= 200 ? 50 : 100;
   const grid = Array.from({ length: Math.floor(yMax / step) + 1 }, (_, i) => i * step);
@@ -187,13 +214,13 @@ export function TempChart({ printerId, snapshot }: { printerId: string; snapshot
   function pick(e: PointerEvent<HTMLDivElement>) {
     if (samples.length === 0) return;
     const r = e.currentTarget.getBoundingClientRect();
-    const t = start + ((e.clientX - r.left) / Math.max(1, r.width)) * WINDOW_MS;
+    const t = start + ((e.clientX - r.left) / Math.max(1, r.width)) * window;
     let best = 0;
     for (let i = 1; i < samples.length; i++) {
       if (Math.abs(samples[i]!.t - t) < Math.abs(samples[best]!.t - t)) best = i;
     }
     // nothing near the pointer (before the history starts, or in a hole): no readout rather than a far one
-    setHover(Math.abs(samples[best]!.t - t) <= GAP_MS ? best : null);
+    setHover(Math.abs(samples[best]!.t - t) <= gap ? best : null);
   }
 
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -215,9 +242,25 @@ export function TempChart({ printerId, snapshot }: { printerId: string; snapshot
   return (
     <section className="panel panel-pad pd-temps" aria-label="Temperatures">
       <div className="pd-chead">
-        <h2 className="pd-h2">
-          Temperatures <span>last 30 min</span>
-        </h2>
+        <h2 className="pd-h2">Temperatures</h2>
+        <ToggleGroup.Root
+          type="single"
+          className="seg seg-sm"
+          aria-label="Temperature history range"
+          value={range}
+          onValueChange={(v) => {
+            if (isRange(v)) {
+              setHover(null);
+              setRange(v);
+            }
+          }}
+        >
+          {TEMP_RANGES.map((r) => (
+            <ToggleGroup.Item key={r} value={r} className="seg-item">
+              {RANGE_LABEL[r].tab}
+            </ToggleGroup.Item>
+          ))}
+        </ToggleGroup.Root>
         {plotted.length > 0 && (
           <ul className="pd-legend" aria-hidden="true">
             {plotted.map((s) => {
@@ -241,13 +284,17 @@ export function TempChart({ printerId, snapshot }: { printerId: string; snapshot
       {pending ? (
         <span className="skeleton pd-tchart-skel" aria-label="Loading temperatures" />
       ) : samples.length === 0 || plotted.length === 0 ? (
-        <p className="pd-tchart-empty">No temperature readings yet. They appear here as the printer reports them.</p>
+        <p className="pd-tchart-empty">
+          {range === '30m'
+            ? 'No temperature readings yet. They appear here as the printer reports them.'
+            : `No temperature readings in ${label.words}. Printhub saves one a minute while the printer is online.`}
+        </p>
       ) : (
         <div
           className="pd-tchart"
           tabIndex={0}
           role="group"
-          aria-label="Temperature chart for the last 30 minutes. Use the arrow keys to read values."
+          aria-label={`Temperature chart for ${label.words}. Use the arrow keys to read values.`}
           onPointerMove={pick}
           onPointerLeave={() => setHover(null)}
           onKeyDown={onKey}
@@ -259,7 +306,7 @@ export function TempChart({ printerId, snapshot }: { printerId: string; snapshot
               <line key={v} className="tchart-grid" x1={0} x2={W} y1={y(v)} y2={y(v)} vectorEffect="non-scaling-stroke" />
             ))}
             {plotted.map((s) => {
-              const d = targetPath(samples, s.target, x, y);
+              const d = targetPath(samples, s.target, x, y, gap);
               return d ? (
                 <path
                   key={`${s.key}-target`}
@@ -277,7 +324,7 @@ export function TempChart({ printerId, snapshot }: { printerId: string; snapshot
                 key={s.key}
                 className="tchart-line"
                 data-series={s.key}
-                d={linePath(samples, s.value, x, y)}
+                d={linePath(samples, s.value, x, y, gap)}
                 stroke={s.color}
                 vectorEffect="non-scaling-stroke"
               />
@@ -296,7 +343,7 @@ export function TempChart({ printerId, snapshot }: { printerId: string; snapshot
                 style={{ left: `${(x(at.t) / W) * 100}%` }}
                 aria-live="polite"
               >
-                <div className="pd-tchart-tip-t">{ago(end - at.t)}</div>
+                <div className="pd-tchart-tip-t">{ago(end - at.t, at.t)}</div>
                 {plotted.map((s) => {
                   const target = s.target(at);
                   return (
@@ -317,8 +364,8 @@ export function TempChart({ printerId, snapshot }: { printerId: string; snapshot
       )}
       {!pending && samples.length > 0 && plotted.length > 0 && (
         <div className="pd-tchart-x mono" aria-hidden="true">
-          <span>30 min ago</span>
-          <span>15 min</span>
+          <span>{label.axis[0]}</span>
+          <span>{label.axis[1]}</span>
           <span>now</span>
         </div>
       )}
