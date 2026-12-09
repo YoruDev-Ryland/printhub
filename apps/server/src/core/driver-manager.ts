@@ -20,6 +20,12 @@ export type RemoteDriverFactory = (printer: {
   agentId: string;
 }) => PrinterDriver;
 
+/** Sees every snapshot before it is published and may add to it (see filament/spools.ts). */
+export interface SnapshotHooks {
+  observe(snapshot: PrinterSnapshot): void;
+  decorate(snapshot: PrinterSnapshot): PrinterSnapshot;
+}
+
 /** A printer whose driver failed to start is tried again after this long. */
 const RETRY_MS = 60_000;
 
@@ -44,6 +50,7 @@ export class DriverManager {
     private readonly log: ManagerLogger = console,
     /** Used instead of `factories` when a printer has an agentId. Without it, such printers stay offline. */
     private readonly remote?: RemoteDriverFactory,
+    private readonly hooks?: SnapshotHooks,
   ) {}
 
   async startAll(): Promise<void> {
@@ -113,7 +120,22 @@ export class DriverManager {
     return this.last.get(printerId);
   }
 
-  private publish(snapshot: PrinterSnapshot): void {
+  /** Publishes the printer's snapshot again: something the hub adds to it changed. */
+  republish(printerId: string): void {
+    const driver = this.running.get(printerId)?.driver;
+    if (driver) this.publish(driver.snapshot());
+  }
+
+  private publish(raw: PrinterSnapshot): void {
+    let snapshot = raw;
+    if (this.hooks) {
+      try {
+        this.hooks.observe(raw);
+        snapshot = this.hooks.decorate(raw);
+      } catch (err) {
+        this.log.error({ err, printerId: raw.printerId }, 'snapshot hook failed');
+      }
+    }
     this.last.set(snapshot.printerId, snapshot);
     this.bus.publish({ type: 'snapshot', snapshot });
   }
@@ -160,7 +182,18 @@ export class DriverManager {
         const secrets = readSecrets(this.db, this.key, printerId);
         driver = factory({ id: printerId, config, secrets });
       }
-      const unsubscribe = driver.onSnapshot((snapshot) => this.publish(snapshot));
+      if (this.hooks) {
+        // Everything that reads a driver's snapshot directly gets what the hub adds too.
+        const { hooks } = this;
+        const raw = driver.snapshot.bind(driver);
+        driver.snapshot = () => hooks.decorate(raw());
+      }
+      const offSnapshot = driver.onSnapshot((snapshot) => this.publish(snapshot));
+      const offConsole = driver.onConsole?.((lines, reset) => this.bus.publish({ type: 'console', printerId, lines, reset }));
+      const unsubscribe = (): void => {
+        offSnapshot();
+        offConsole?.();
+      };
       this.running.set(printerId, { driver, unsubscribe });
       this.publish(driver.snapshot());
       // start() must not wait on the network, but the hub does not depend on that: it runs in the

@@ -212,7 +212,7 @@ describe('agent connection', () => {
       type: 'welcome',
       agentId: a.id,
       printers: [{ id: pa, driver: 'moonraker', config: MOONRAKER, secrets: { apiKey: 'sekrit-a' } }],
-      features: ['missed'],
+      features: ['missed', 'console'],
     });
     expect(conn.invalid).toEqual([]);
 
@@ -526,6 +526,29 @@ describe('remote printers', () => {
     expect(conn.of('command')).toHaveLength(4);
     const audited = db.select().from(auditLog).where(eq(auditLog.action, 'printer_command')).all();
     expect(audited.map((r) => JSON.parse(r.detailJson!).kind)).toEqual(['confirmBedClear']);
+  });
+
+  it("an agent's console lines reach the owner's live socket and the console route; an agent without the feature is not sent console commands", async () => {
+    const { admin, adminId } = await boot();
+    const viewer = await addUser(admin, 'vera');
+    const a = await mkAgent(admin);
+    const pid = await mkPrinter(admin, adminId, { agentId: a.id });
+    await setAccess(admin, pid, viewer.id, 'viewer');
+    const conn = await agent(a.key);
+    await conn.handshake();
+    const ownerMsgs = await live(admin);
+    const viewerMsgs = await live(viewer.cookie);
+    conn.send({ type: 'console', printerId: pid, reset: true, lines: [{ t: 1, kind: 'response', text: '// ready' }] });
+    conn.send({ type: 'console', printerId: pid, reset: false, lines: [{ t: 2, kind: 'command', text: 'G28' }] });
+    await vi.waitFor(() => expect(ownerMsgs.filter((m) => m.type === 'console')).toHaveLength(2));
+    expect(viewerMsgs.filter((m) => m.type === 'console')).toEqual([]);
+    const got = await app.inject({ method: 'GET', url: `/api/printers/${pid}/console`, headers: { cookie: admin } });
+    expect(got.json().lines.map((l: { text: string }) => l.text)).toEqual(['// ready', 'G28']);
+
+    const refused = await cmd(admin, pid, { kind: 'gcode', script: 'G28' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error).toBe('Update the Printhub agent on garage-pc to use this');
+    expect(conn.of('command')).toEqual([]);
   });
 
   it('an agent that never answers a command → CommandStateError after 10 s', async () => {

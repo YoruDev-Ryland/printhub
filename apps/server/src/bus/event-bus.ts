@@ -1,4 +1,4 @@
-import type { JobView, PrinterSnapshot } from '@printhub/shared';
+import type { ConsoleLine, JobView, PrinterSnapshot } from '@printhub/shared';
 
 export type BusEvent =
   | { type: 'snapshot'; snapshot: PrinterSnapshot }
@@ -15,6 +15,8 @@ export type BusEvent =
    * `offsetMs` (hub clock minus agent clock) corrects their `updatedAt`.
    */
   | { type: 'snapshotsMissed'; printerId: string; snapshots: PrinterSnapshot[]; offsetMs: number }
+  /** New console lines of a printer; with `reset` they are its whole console. */
+  | { type: 'console'; printerId: string; lines: ConsoleLine[]; reset: boolean }
   /** A job was created or changed status. */
   | { type: 'job'; printerId: string; job: JobView }
   /** A printer's maintenance tasks were added, changed, done or removed. */

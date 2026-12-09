@@ -83,7 +83,17 @@ const COMMAND_PERMISSION: Record<DriverCommand['kind'], Permission> = {
   setSpeed: 'control',
   setLight: 'control',
   confirmBedClear: 'confirmBedClear',
+  gcode: 'console',
+  macro: 'control',
+  excludeObject: 'control',
 };
+
+/** What the audit log keeps of a command: its kind, and for console commands what was sent. */
+function commandDetail(cmd: DriverCommand): Record<string, unknown> {
+  if (cmd.kind === 'gcode') return { kind: cmd.kind, script: cmd.script.slice(0, 200) };
+  if (cmd.kind === 'macro' || cmd.kind === 'excludeObject') return { kind: cmd.kind, name: cmd.name };
+  return { kind: cmd.kind };
+}
 
 const JOB_COMMANDS = new Set<DriverCommand['kind']>(['pause', 'resume', 'cancel']);
 
@@ -283,7 +293,7 @@ export async function printerRoutes(app: FastifyInstance): Promise<void> {
       recordBedConfirmed(req.params.id, me.id);
       return reply.code(202).send();
     }
-    audit(db, { userId: me.id, printerId: req.params.id, action: 'printer_command', detail: { kind: cmd.kind } });
+    audit(db, { userId: me.id, printerId: req.params.id, action: 'printer_command', detail: commandDetail(cmd) });
     return reply.code(202).send();
   });
 

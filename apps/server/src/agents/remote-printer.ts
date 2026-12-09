@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import type { AgentPrinter, PrinterSnapshot, PrintStartParams } from '@printhub/shared';
+import { CONSOLE_MAX_LINES, type AgentPrinter, type ConsoleLine, type PrinterSnapshot, type PrintStartParams } from '@printhub/shared';
 import { PrintStartError, offlineSnapshot, type DriverCommand, type PrinterDriver, type PrintStart } from '@printhub/drivers';
 import type { Transfers } from './transfers.js';
 
@@ -26,6 +26,8 @@ export class RemotePrinter implements PrinterDriver {
   readonly printerId: string;
   private last: PrinterSnapshot | null = null;
   private readonly listeners = new Set<(s: PrinterSnapshot) => void>();
+  private console: ConsoleLine[] = [];
+  private readonly consoleListeners = new Set<(lines: ConsoleLine[], reset: boolean) => void>();
 
   constructor(
     private readonly hub: AgentLink,
@@ -46,6 +48,7 @@ export class RemotePrinter implements PrinterDriver {
   async stop(): Promise<void> {
     this.hub.detach(this);
     this.listeners.clear();
+    this.consoleListeners.clear();
   }
 
   snapshot(): PrinterSnapshot {
@@ -97,7 +100,24 @@ export class RemotePrinter implements PrinterDriver {
     };
   }
 
+  consoleLines(): ConsoleLine[] {
+    return [...this.console];
+  }
+
+  onConsole(listener: (lines: ConsoleLine[], reset: boolean) => void): () => void {
+    this.consoleListeners.add(listener);
+    return () => {
+      this.consoleListeners.delete(listener);
+    };
+  }
+
   // Called by the AgentHub.
+
+  /** Console lines from this printer's agent. What the agent last sent stays readable while it is away. */
+  receiveConsole(lines: ConsoleLine[], reset: boolean): void {
+    this.console = (reset ? lines : [...this.console, ...lines]).slice(-CONSOLE_MAX_LINES);
+    for (const fn of [...this.consoleListeners]) fn(reset ? this.consoleLines() : lines, reset);
+  }
 
   /** A snapshot from this printer's agent (already validated and matched to this agent). */
   receive(snapshot: PrinterSnapshot): void {

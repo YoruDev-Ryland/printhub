@@ -21,6 +21,8 @@ export interface FakeMoonrakerOptions {
   chamber?: 'temperature_sensor chamber' | 'heater_generic chamber' | null; // default 'temperature_sensor chamber'
   lightPin?: string | null; // default 'caselight' (an output_pin)
   port?: number; // default 0 (random)
+  /** Extra Klipper objects the printer has from the start, e.g. macros, sensors or exclude_object. */
+  extraStatus?: Record<string, Record<string, unknown>>;
 }
 
 type Status = Record<string, Record<string, unknown>>;
@@ -99,7 +101,7 @@ export class FakeMoonraker {
     this.port = port;
     this.opts = opts;
     this.toolCount = Math.max(1, opts.toolCount ?? 4);
-    this.status = this.initialStatus();
+    this.status = { ...this.initialStatus(), ...clone(opts.extraStatus ?? {}) };
     this.wss = new WebSocketServer({ noServer: true });
     http.on('upgrade', (req, socket, head) => this.onUpgrade(req, socket, head));
   }
@@ -131,6 +133,14 @@ export class FakeMoonraker {
     this.setStatus({ webhooks: { state, state_message: this.klippyMessage } });
     const method = { ready: 'notify_klippy_ready', startup: 'notify_klippy_disconnected', shutdown: 'notify_klippy_shutdown', error: 'notify_klippy_disconnected' }[state];
     for (const c of this.clients) this.send(c.ws, { jsonrpc: '2.0', method });
+  }
+
+  /** What `server.gcode_store` answers: Moonraker's stored console. */
+  gcodeStore: { message: string; time: number; type: 'command' | 'response' }[] = [];
+
+  /** Push a console answer from Klipper to every client. */
+  gcodeResponse(text: string): void {
+    for (const c of this.clients) this.send(c.ws, { jsonrpc: '2.0', method: 'notify_gcode_response', params: [text] });
   }
 
   /** Push a bare notification (no params) to every client, e.g. notify_webcams_changed. */
@@ -332,6 +342,8 @@ export class FakeMoonraker {
         const meta = this.metadata.get(filename);
         return meta ? reply(clone(meta)) : fail(RPC_METHOD_NOT_FOUND, `Metadata not available for <${filename}>`); // 404 -> -32601
       }
+      case 'server.gcode_store':
+        return reply({ gcode_store: clone(this.gcodeStore) });
       case 'server.webcams.list':
         if (this.opts.webcamComponent === false) return fail(RPC_METHOD_NOT_FOUND, 'Method not found: server.webcams.list');
         return reply({ webcams: clone(this.opts.webcams ?? []) });

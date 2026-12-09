@@ -310,3 +310,35 @@ export const tempSamples = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.printerId, t.t] })],
 );
+
+/**
+ * A spool Printhub keeps count of, for a filament slot whose printer does not say how much is left. Material, colour
+ * and brand are what the person entered; null leaves the printer's own report in place.
+ */
+export const spools = sqliteTable(
+  'spools',
+  {
+    printerId: text('printer_id')
+      .notNull()
+      .references(() => printers.id, { onDelete: 'cascade' }),
+    /** The slot's id in the printer's snapshot, e.g. "tool-0". */
+    slotId: text('slot_id').notNull(),
+    material: text('material'),
+    colorHex: text('color_hex'),
+    brand: text('brand'),
+    /** Grams of filament on the spool when full. */
+    capacityG: real('capacity_g').notNull(),
+    remainingG: real('remaining_g').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.printerId, t.slotId] })],
+);
+
+/** The filament a printer's current print had used when last seen, so what it uses next can be taken off a spool. */
+export const filamentMeters = sqliteTable('filament_meters', {
+  printerId: text('printer_id')
+    .primaryKey()
+    .references(() => printers.id, { onDelete: 'cascade' }),
+  fileName: text('file_name').notNull(),
+  usedG: real('used_g').notNull(),
+});

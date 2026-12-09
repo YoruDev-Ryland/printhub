@@ -26,6 +26,7 @@ import { Overview } from './pages/printer/Overview';
 import { HistoryTab } from './pages/printer/HistoryTab';
 import { TimelapsesTab } from './pages/printer/TimelapsesTab';
 import { MaintenanceTab } from './pages/printer/MaintenanceTab';
+import { ConsoleTab } from './pages/printer/ConsoleTab';
 import { AdminCosts } from './pages/AdminCosts';
 import { AdminNotifications } from './pages/AdminNotifications';
 import { Notifications } from './pages/Notifications';
@@ -121,6 +122,7 @@ export const routes: RouteObject[] = [
           { path: 'history', element: <HistoryTab /> },
           { path: 'timelapses', element: <TimelapsesTab /> },
           { path: 'maintenance', element: <MaintenanceTab /> },
+          { path: 'console', element: <ConsoleTab /> },
           { path: 'access', element: <PrinterAccess /> },
           { path: 'settings', element: <SettingsTab /> },
         ],

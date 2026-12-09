@@ -12,6 +12,7 @@ import { ControlsPanel } from './ControlsPanel';
 import { BedLink } from './BedLink';
 import { JobCard } from './JobCard';
 import { MaintenancePanel } from './MaintenancePanel';
+import { PartsPanel } from './PartsPanel';
 import { PeoplePanel } from './PeoplePanel';
 import { SlotsPanel } from './SlotsPanel';
 import { TempChart } from './TempChart';
@@ -139,7 +140,34 @@ export function Overview() {
         {snapshot && can(printer.grant, 'control') && (
           <ControlsPanel printer={printer} snapshot={snapshot} />
         )}
-        {snapshot && <SlotsPanel slots={snapshot.slots} tools={snapshot.tools} units={snapshot.filamentUnits} />}
+        {snapshot?.objects && (
+          <PartsPanel
+            printerId={printer.id}
+            objects={snapshot.objects}
+            canExclude={can(printer.grant, 'control') && snapshot.capabilities.commands.excludeObject === true}
+          />
+        )}
+        {snapshot && (
+          <SlotsPanel
+            slots={snapshot.slots}
+            tools={snapshot.tools}
+            units={snapshot.filamentUnits}
+            editSpools={can(printer.grant, 'print') ? printer.id : undefined}
+          />
+        )}
+        {snapshot?.sensors && snapshot.sensors.length > 0 && (
+          <section className="panel panel-pad" aria-label="Sensors">
+            <h2 className="pd-h2">Sensors</h2>
+            <dl className="pd-sensors">
+              {snapshot.sensors.map((x) => (
+                <div key={x.id}>
+                  <dt>{x.label}</dt>
+                  <dd className="num">{x.tempC.toFixed(1)} °C</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
         <UpNext printerId={printer.id} />
         <MaintenancePanel printerId={printer.id} />
         {can(printer.grant, 'manage') && <PeoplePanel printerId={printer.id} />}

@@ -1,4 +1,6 @@
 import type {
+  ConsoleView,
+  SpoolInput,
   HotendView,
   AdminPrinterSummary,
   AgentSummary,
@@ -135,6 +137,10 @@ export const endpoints = {
     api<Me>(`/api/invites/${encodeURIComponent(token)}/accept`, { method: 'POST', body: c }),
 
   printers: () => api<PrinterSummary[]>('/api/printers'),
+  console: (printerId: string) => api<ConsoleView>(`/api/printers/${enc(printerId)}/console`),
+  setSpool: (printerId: string, slotId: string, spool: SpoolInput) =>
+    api<null>(`/api/printers/${enc(printerId)}/spools/${enc(slotId)}`, { method: 'PUT', body: spool }),
+  removeSpool: (printerId: string, slotId: string) => api<null>(`/api/printers/${enc(printerId)}/spools/${enc(slotId)}`, { method: 'DELETE' }),
   command: (printerId: string, cmd: PrinterCommandKind | PrinterCommand) =>
     api<null>(`/api/printers/${enc(printerId)}/commands`, {
       method: 'POST',

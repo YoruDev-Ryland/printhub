@@ -1,4 +1,4 @@
-import { AGENT_FEATURE_MISSED, type AgentPrinter, type AgentToHub, type HubToAgent, type PrinterSnapshot, type ResultErrorKind } from '@printhub/shared';
+import { AGENT_FEATURE_CONSOLE, AGENT_FEATURE_MISSED, type AgentPrinter, type ConsoleLine, type AgentToHub, type HubToAgent, type PrinterSnapshot, type ResultErrorKind } from '@printhub/shared';
 import {
   CommandStateError,
   PrintStartError,
@@ -64,6 +64,8 @@ export class AgentRuntime {
   private readonly missed = new MissedSnapshots();
   private chain: Promise<void> = Promise.resolve();
   private stopped = false;
+  /** Whether the hub that last welcomed this agent takes `console`. */
+  private hubTakesConsole = false;
 
   constructor(
     private readonly conn: HubLink,
@@ -75,6 +77,7 @@ export class AgentRuntime {
       conn.on('welcome', (m) => {
         // Right away, not queued: a snapshot sent before the missed changes would overtake them at the hub.
         this.sendMissed(m.printers, m.features?.includes(AGENT_FEATURE_MISSED) === true);
+        this.hubTakesConsole = m.features?.includes(AGENT_FEATURE_CONSOLE) === true;
         this.enqueue(() => this.reconcile(m.printers));
       }),
       conn.on('assign', (m) => this.enqueue(() => this.upsert(m.printer))),
@@ -143,7 +146,16 @@ export class AgentRuntime {
     await Promise.all(gone.map((id) => this.remove(id)));
     for (const p of printers) await this.upsert(p);
     // The hub has nothing for these printers yet (it may just have restarted): send the latest of each.
-    for (const e of this.entries.values()) this.sendSnapshot(e);
+    for (const e of this.entries.values()) {
+      this.sendSnapshot(e);
+      const lines = e.driver?.consoleLines?.();
+      if (lines) this.sendConsole(e.printer.id, lines, true);
+    }
+  }
+
+  /** Console lines go to the hub as they come and are not kept while it is away: on the next welcome it gets them all. */
+  private sendConsole(printerId: string, lines: ConsoleLine[], reset: boolean): void {
+    if (this.hubTakesConsole) this.conn.send({ type: 'console', printerId, reset, lines });
   }
 
   private async upsert(printer: AgentPrinter): Promise<void> {
@@ -200,7 +212,12 @@ export class AgentRuntime {
       this.log.error(`printer ${printer.id}: ${errorText(err)}`);
       return unavailable(`The ${printer.driver} driver could not be created`, "Check the printer's settings in Printhub", true);
     }
-    const off = driver.onSnapshot((snapshot) => this.forward(snapshot));
+    const offSnapshot = driver.onSnapshot((snapshot) => this.forward(snapshot));
+    const offConsole = driver.onConsole?.((lines, reset) => this.sendConsole(printer.id, lines, reset));
+    const off = (): void => {
+      offSnapshot();
+      offConsole?.();
+    };
     return { printer, fingerprint, driver, unavailable: null, off };
   }
 

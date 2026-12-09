@@ -6,7 +6,8 @@ export type Permission =
   | 'confirmBedClear'
   | 'cancelOwnJob' // pause/cancel own jobs
   | 'cancelAnyJob'
-  | 'control' // temps, fan, speed, light
+  | 'control' // temps, fan, speed, light, macros, leaving a part out
+  | 'console' // read the printer's console and send it any G-code
   | 'approveJobs'
   | 'manage' // settings, maintenance, access, secrets
   | 'estop';
@@ -26,6 +27,7 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'cancelOwnJob',
     'cancelAnyJob',
     'control',
+    'console',
     'approveJobs',
     'manage',
     'estop',

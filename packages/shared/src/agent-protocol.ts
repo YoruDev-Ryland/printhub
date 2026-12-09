@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SignedManifestSchema } from './agent-release.js';
 import { FileKindSchema } from './files.js';
-import { PrinterSnapshotSchema } from './printer-model.js';
+import { CONSOLE_MAX_LINES, ConsoleLineSchema, PrinterSnapshotSchema } from './printer-model.js';
 
 /**
  * Hub ↔ agent wire protocol. Every message is one JSON text frame `{ type, ... }`.
@@ -26,6 +26,12 @@ export const DriverCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('setFan'), fan: z.string().min(1).max(64), pct: z.number().min(0).max(100) }),
   z.object({ kind: z.literal('setSpeed'), pct: z.number().min(10).max(300) }),
   z.object({ kind: z.literal('setLight'), on: z.boolean() }),
+  /** Free-form G-code, one or more lines, as typed into the console. */
+  z.object({ kind: z.literal('gcode'), script: z.string().trim().min(1).max(2000) }),
+  /** One of the macros the printer lists in its snapshot, without arguments. */
+  z.object({ kind: z.literal('macro'), name: z.string().min(1).max(64) }),
+  /** Leave one part of the running print out. It cannot be brought back. */
+  z.object({ kind: z.literal('excludeObject'), name: z.string().min(1).max(128) }),
 ]);
 export type DriverCommandInput = z.infer<typeof DriverCommandSchema>;
 
@@ -72,6 +78,14 @@ export const MISSED_MAX_SNAPSHOTS = 200;
 /** The `result` error message (kind 'state') an agent sends when a download fails its size or SHA-256 check; the hub words it for the user. */
 export const PRINT_ERROR_FILE_DAMAGED = 'file-damaged';
 
+/**
+ * The feature for printer consoles. An agent that announces it takes the `gcode`, `macro` and `excludeObject`
+ * commands; a hub that announces it takes `console`.
+ */
+export const AGENT_FEATURE_CONSOLE = 'console';
+/** The commands only an agent with the console feature understands. */
+export const CONSOLE_COMMAND_KINDS: ReadonlySet<string> = new Set(['gcode', 'macro', 'excludeObject']);
+
 /** The `frame` error an agent sends when a camera needs ffmpeg and the agent has none; the hub words it for the user. */
 export const FRAME_ERROR_FFMPEG_MISSING = 'ffmpeg-missing';
 
@@ -111,6 +125,11 @@ const AgentToHubOptions = [
     sentAt: z.iso.datetime(),
     snapshots: z.array(PrinterSnapshotSchema).min(1).max(MISSED_MAX_SNAPSHOTS),
   }),
+  /**
+   * New console lines of one printer, oldest first. With `reset` they are everything the agent holds and replace
+   * what the hub had. Sent only to hubs that announced the 'console' feature.
+   */
+  z.object({ type: z.literal('console'), printerId: id, reset: z.boolean(), lines: z.array(ConsoleLineSchema).max(CONSOLE_MAX_LINES) }),
 ] as const;
 export const AgentToHubSchema = z.union(AgentToHubOptions);
 export type AgentToHub = z.infer<typeof AgentToHubSchema>;

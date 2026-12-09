@@ -9,6 +9,7 @@ Printhub runs as one Docker container plus a camera relay. It is meant for a pri
 - **Accounts**: invite links (no public sign-up), site admins, per-printer roles, and an audit log of who did what.
 - **Dashboard**: every printer live, and a page per printer with temperatures, filament slots, controls (pause, resume, cancel, temperatures, fans, light, speed) and the camera.
 - **Printers**: Klipper / Moonraker (for example a Creator 5 Pro with OpenCreator) and Bambu Lab H2C and P2S over the local network.
+- **Klipper extras**: a console with the printer's own log and a prompt for G-code, its macros as buttons, leaving a single part out of a running print, extra temperature sensors, and a spool count per toolhead that goes down as the printer prints.
 - **The agent**: a small service on a PC next to the printers (Windows, Linux, macOS) that runs printers at other sites and dials out to the hub.
 - **Printing**: upload sliced files, check them against the printer (model, toolheads, nozzle, filament), map filaments to slots, confirm the bed is clear, and start the print.
 - **Queue**: line prints up for a busy printer or for any compatible printer, with owner approval for operators' prints. Queued prints start when the printer is free and its bed is confirmed clear.

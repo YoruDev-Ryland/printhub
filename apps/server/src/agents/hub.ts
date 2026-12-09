@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import {
   AGENT_CLOSE,
+  AGENT_FEATURE_CONSOLE,
   AGENT_FEATURE_MISSED,
+  CONSOLE_COMMAND_KINDS,
   AGENT_FEATURE_PRINT,
   AGENT_FEATURE_UPDATE,
   AgentToHubSchema,
@@ -228,6 +230,10 @@ export class AgentHub implements AgentLink {
   async command(agentId: string, printerId: string, cmd: DriverCommand): Promise<void> {
     const conn = this.conns.get(agentId);
     if (!conn) throw new CommandStateError(`${this.agentName(agentId)} agent is not connected`);
+    // An older agent would drop a message holding a command it does not know, and the request would time out.
+    if (CONSOLE_COMMAND_KINDS.has(cmd.kind) && !conn.features.includes(AGENT_FEATURE_CONSOLE)) {
+      throw new CommandStateError(`Update the Printhub agent on ${this.agentName(agentId)} to use this`);
+    }
     const reply = await this.request(conn, 'result', { type: 'command', reqId: randomUUID(), printerId, cmd }, this.timings.commandTimeoutMs, () => new CommandStateError('Agent did not respond'), () => new CommandStateError(`${this.agentName(agentId)} agent disconnected`));
     if (reply.type !== 'result' || reply.ok) return;
     const { kind, message } = reply.error;
@@ -513,7 +519,7 @@ export class AgentHub implements AgentLink {
     recordAgentSeen(this.db, conn.agentId, { version: hello.version, platform: hello.platform });
     this.log.info({ agentId: conn.agentId, name, version: hello.version, platform: hello.platform }, 'agent connected');
     const printers = [...(this.printers.get(conn.agentId)?.values() ?? [])];
-    this.sendOn(conn, { type: 'welcome', agentId: conn.agentId, printers: printers.map((p) => p.assignment), features: [AGENT_FEATURE_MISSED] });
+    this.sendOn(conn, { type: 'welcome', agentId: conn.agentId, printers: printers.map((p) => p.assignment), features: [AGENT_FEATURE_MISSED, AGENT_FEATURE_CONSOLE] });
     for (const p of printers) p.agentConnected();
     if (hello.lastUpdate) this.onLastUpdate?.(conn.agentId, hello.lastUpdate);
   }
@@ -536,6 +542,10 @@ export class AgentHub implements AgentLink {
         // Hub clock minus the agent's, taken as the message arrives.
         const offsetMs = Date.now() - Date.parse(msg.sentAt);
         this.bus.publish({ type: 'snapshotsMissed', printerId: msg.printerId, snapshots, offsetMs });
+        return;
+      }
+      case 'console': {
+        this.printers.get(conn.agentId)?.get(msg.printerId)?.receiveConsole(msg.lines, msg.reset);
         return;
       }
       case 'printSent': {

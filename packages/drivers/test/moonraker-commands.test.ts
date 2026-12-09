@@ -353,3 +353,84 @@ describe('Moonraker webcams', () => {
     }
   });
 });
+
+describe('Moonraker console', () => {
+  const extraStatus = {
+    'gcode_macro LOAD_FILAMENT': {},
+    'gcode_macro _HELPER': {},
+    'gcode_macro park': {},
+    exclude_object: { objects: [{ name: 'cube_id_0' }, { name: 'ring_id_1' }], excluded_objects: ['ring_id_1'], current_object: null },
+  };
+
+  it("starts from Moonraker's stored console without temperature reports, then adds what Klipper says", async () => {
+    const f = (fake = await FakeMoonraker.start());
+    f.gcodeStore = [
+      { message: 'G28', time: 1000.5, type: 'command' },
+      { message: 'ok B:60.0 /60.0 T0:210.1 /210.0', time: 1001, type: 'response' },
+      { message: 'SET_GCODE_VARIABLE MACRO=TIMELAPSE_TAKE_FRAME VARIABLE=takingframe VALUE=False', time: 1001.5, type: 'command' },
+      { message: '// homed', time: 1002, type: 'response' },
+    ];
+    const d = moonrakerDriverFactory({ id: 'p1', config: { host: '127.0.0.1', port: f.port }, secrets: {} }) as MoonrakerDriver;
+    drivers.push(d);
+    const seen: { n: number; reset: boolean }[] = [];
+    d.onConsole((lines, reset) => seen.push({ n: lines.length, reset }));
+    await d.start();
+    await until(d, (s) => s.state !== 'offline', 'online');
+    expect(d.consoleLines()).toEqual([
+      { t: 1000500, kind: 'command', text: 'G28' },
+      { t: 1002000, kind: 'response', text: '// homed' },
+    ]);
+    expect(seen).toEqual([{ n: 2, reset: true }]);
+    f.gcodeResponse('T0:210.0 /210.0 B:60.0 /60.0');
+    f.gcodeResponse('!! Must home axis first');
+    for (let i = 0; i < 400 && d.consoleLines().length < 3; i++) await tick();
+    expect(d.consoleLines().at(-1)).toMatchObject({ kind: 'response', text: '!! Must home axis first' });
+    expect(seen.at(-1)).toEqual({ n: 1, reset: false });
+  });
+
+  it('lists the visible macros, runs one by name and refuses one the printer does not have', async () => {
+    const { d, f } = await setup({ extraStatus });
+    expect(d.snapshot().macros).toEqual(['LOAD_FILAMENT', 'park']);
+    await d.command({ kind: 'macro', name: 'PARK' });
+    expect(gcodes(f)).toEqual(['park']);
+    await expect(d.command({ kind: 'macro', name: '_HELPER' })).rejects.toBeInstanceOf(CommandStateError);
+    await expect(d.command({ kind: 'macro', name: 'M112' })).rejects.toBeInstanceOf(CommandStateError);
+    expect(gcodes(f)).toEqual(['park']);
+  });
+
+  it('sends typed G-code as it is and shows it in the console; a refusal comes back as an error', async () => {
+    const { d, f } = await setup();
+    await d.command({ kind: 'gcode', script: ' G28 X\nM117 Hi ' });
+    expect(gcodes(f)).toEqual(['G28 X\nM117 Hi']);
+    expect(d.consoleLines().at(-1)).toMatchObject({ kind: 'command', text: 'G28 X\nM117 Hi' });
+    f.failNext('printer.gcode.script', 400, 'Unknown command:"NOPE"');
+    await expect(d.command({ kind: 'gcode', script: 'NOPE' })).rejects.toThrow('Unknown command:"NOPE"');
+  });
+
+  it('a script that is still running after 1.5 s counts as accepted', async () => {
+    const { d, f } = await setup();
+    f.setReplyDelay(60_000);
+    const sent = d.command({ kind: 'gcode', script: 'G28' });
+    for (let i = 0; i < 400 && gcodes(f).length === 0; i++) await tick();
+    await vi.advanceTimersByTimeAsync(1_600);
+    await expect(sent).resolves.toBeUndefined();
+    f.setReplyDelay(0);
+  });
+
+  it('leaves out a part of the running print, once, and only one that is in it', async () => {
+    const { d, f } = await setup({ extraStatus });
+    f.setStatus({ print_stats: { state: 'printing', filename: 'a.gcode' } });
+    await until(d, (s) => (s.objects?.length ?? 0) === 2, 'the parts');
+    await d.command({ kind: 'excludeObject', name: 'cube_id_0' });
+    expect(gcodes(f)).toEqual(['EXCLUDE_OBJECT NAME=cube_id_0']);
+    await expect(d.command({ kind: 'excludeObject', name: 'ring_id_1' })).rejects.toThrow('already left out');
+    await expect(d.command({ kind: 'excludeObject', name: 'x\nM112' })).rejects.toBeInstanceOf(CommandStateError);
+  });
+
+  it('reports the filament a print has used as it goes', async () => {
+    const { d, f } = await setup();
+    f.setStatus({ print_stats: { state: 'printing', filename: 'a.gcode', filament_used: 1000 } });
+    const s = await until(d, (x) => (x.job?.filamentUsedG ?? 0) > 0, 'filament used');
+    expect(s.job?.filamentUsedG).toBe(3);
+  });
+});

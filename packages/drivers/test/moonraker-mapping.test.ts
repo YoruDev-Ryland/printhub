@@ -145,7 +145,7 @@ describe('moonraker mapping', () => {
       chamberTemp: true,
       light: true,
       speedProfiles: false,
-      commands: { pauseResume: true, cancel: true, estop: true, setTemps: true, upload: true, start: true, setFan: true, setSpeed: true, setLight: true },
+      commands: { pauseResume: true, cancel: true, estop: true, setTemps: true, upload: true, start: true, setFan: true, setSpeed: true, setLight: true, gcode: true, excludeObject: false },
       readOnlyReason: null,
     });
     expect(s.info).toEqual({ firmware: 'v2025.01-kalico', latencyMs: 12, model: null });
@@ -185,5 +185,53 @@ describe('moonraker config', () => {
       if (!r.success) expect(r.error.issues[0]!.message).toBe('host only: a hostname or IP address, no scheme, port or path');
     }
     for (const host of ['192.168.1.20', 'printer.local', 'voron']) expect(moonrakerConfigSchema.safeParse({ host }).success, host).toBe(true);
+  });
+
+  it("takes material and colour from the printer's spool records, by the tool each feeds", () => {
+    const s = toSnapshot('p1', view({}, {
+      'AFC_lane extruder0': { material: 'PETG', color: '#1A2B3C', map: ['T1'], weight: 1000 },
+      'AFC_lane extruder3': { material: '', color: 'ff0000ff', map: 'T3' },
+      'AFC_lane spare': { material: 'PLA', color: 'nope', map: null },
+    }), []);
+    expect(s.slots.map((x) => [x.material, x.colorHex, x.remainingPct])).toEqual([
+      [null, null, null],
+      ['PETG', '#1a2b3c', null],
+      [null, null, null],
+      [null, '#ff0000', null],
+    ]);
+    expect(PrinterSnapshotSchema.safeParse(s).success).toBe(true);
+  });
+
+  it('lists the parts of a running print with their place on the bed, and none when idle', () => {
+    const exclude_object = {
+      objects: [
+        { name: 'cube_id_0_copy_0', center: [50, 50], polygon: [[40, 40], [60, 40], [60, 62.04], [40, 60]] },
+        { name: 'ring_id_1_copy_0', center: [120, 80] },
+      ],
+      excluded_objects: ['ring_id_1_copy_0'],
+      current_object: 'cube_id_0_copy_0',
+    };
+    const printing = toSnapshot('p1', view({}, { print_stats: { state: 'printing', filename: 'a.gcode' }, exclude_object }), []);
+    expect(printing.objects).toEqual([
+      { name: 'cube_id_0_copy_0', excluded: false, current: true, box: [40, 40, 60, 62] },
+      { name: 'ring_id_1_copy_0', excluded: true, current: false, box: null },
+    ]);
+    expect(printing.capabilities.commands.excludeObject).toBe(true);
+    expect(PrinterSnapshotSchema.safeParse(printing).success).toBe(true);
+    expect(toSnapshot('p1', view({}, { exclude_object }), []).objects).toEqual([]);
+  });
+
+  it('reports extra temperature sensors (not the chamber, which has its own place) and the macros', () => {
+    const s = toSnapshot('p1', view({ macros: ['LOAD_FILAMENT', 'PARK'] }, {
+      'temperature_sensor mcu_temp': { temperature: 41.26 },
+      'temperature_fan board_fan': { temperature: 38, speed: 0.4 },
+      'temperature_sensor broken': { temperature: null },
+      'temperature_sensor _motor_value': { temperature: 50 },
+    }), []);
+    expect(s.sensors).toEqual([
+      { id: 'mcu_temp', label: 'mcu temp', tempC: 41.3 },
+      { id: 'board_fan', label: 'board fan', tempC: 38 },
+    ]);
+    expect(s.macros).toEqual(['LOAD_FILAMENT', 'PARK']);
   });
 });

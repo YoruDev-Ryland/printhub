@@ -1,4 +1,4 @@
-import type { Fan, FilamentSlot, JobProgress, PrinterError, PrinterSnapshot, Temp, Tool } from '@printhub/shared';
+import { MAX_PRINT_OBJECTS, MAX_SENSORS, type Fan, type FilamentSlot, type JobProgress, type PrintObject, type PrinterError, type PrinterSnapshot, type Sensor, type Temp, type Tool } from '@printhub/shared';
 import { offlineSnapshot } from '../driver.js';
 
 /** Everything the driver knows about a Klipper printer, as plain data. toSnapshot() turns it into a PrinterSnapshot. */
@@ -10,6 +10,8 @@ export interface KlipperView {
   fileMeta: { estimatedTimeS: number | null; layerCount: number | null; gramsPerMm?: number | null } | null;
   chamberObject: string | null;
   lightPin: string | null;
+  /** Names of the printer's visible macros. */
+  macros?: string[];
   bedClear: boolean;
   /** The operator confirmed the finished print's bed is clear: show `idle` instead of `finished` until the next print. */
   finishAcknowledged: boolean;
@@ -72,6 +74,75 @@ function fans(status: KlipperView['status']): Fan[] {
   return out;
 }
 
+const SENSOR_PREFIXES = ['temperature_sensor ', 'temperature_fan '];
+
+function sensors(status: KlipperView['status'], chamberObject: string | null): Sensor[] {
+  const out: Sensor[] = [];
+  for (const [name, obj] of Object.entries(status)) {
+    const prefix = SENSOR_PREFIXES.find((p) => name.startsWith(p));
+    const tempC = num(obj.temperature);
+    if (!prefix || name === chamberObject || tempC === null) continue;
+    const id = name.slice(prefix.length);
+    if (id.startsWith('_')) continue; // the printer's own internals, hidden on its other screens too
+    out.push({ id: id.slice(0, 64), label: id.replace(/_/g, ' ').slice(0, 64), tempC: round1(tempC) });
+  }
+  return out.slice(0, MAX_SENSORS);
+}
+
+/** The corners of a part's outline as [minX, minY, maxX, maxY], or null when the printer gave no usable outline. */
+function box(polygon: unknown): PrintObject['box'] {
+  if (!Array.isArray(polygon)) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of polygon) {
+    const x = Array.isArray(p) ? num(p[0]) : null;
+    const y = Array.isArray(p) ? num(p[1]) : null;
+    if (x === null || y === null) continue;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  return Number.isFinite(minX) && Number.isFinite(minY) ? [round1(minX), round1(minY), round1(maxX), round1(maxY)] : null;
+}
+
+/** The parts of the running print as Klipper's exclude_object reports them. */
+function printObjects(status: KlipperView['status']): PrintObject[] {
+  const eo = status.exclude_object;
+  if (!eo || !Array.isArray(eo.objects)) return [];
+  const excluded = new Set(Array.isArray(eo.excluded_objects) ? eo.excluded_objects.map(String) : []);
+  const current = str(eo.current_object);
+  const out: PrintObject[] = [];
+  for (const o of eo.objects as unknown[]) {
+    const name = typeof o === 'object' && o !== null ? str((o as Record<string, unknown>).name) : null;
+    if (!name || name.length > 128) continue;
+    out.push({ name, excluded: excluded.has(name), current: current === name, box: box((o as Record<string, unknown>).polygon) });
+  }
+  return out.slice(0, MAX_PRINT_OBJECTS);
+}
+
+const HEX = /^#?([0-9a-f]{6})(?:[0-9a-f]{2})?$/i;
+
+/**
+ * What the printer's own spool records (AFC lanes) say is loaded on each tool. Only material and colour are taken:
+ * their weights are not counted down reliably, so the hub keeps its own count.
+ */
+function lanesByTool(status: KlipperView['status']): Map<number, { material: string | null; colorHex: string | null }> {
+  const out = new Map<number, { material: string | null; colorHex: string | null }>();
+  for (const [name, lane] of Object.entries(status)) {
+    if (!name.startsWith('AFC_lane ')) continue;
+    const mapped = Array.isArray(lane.map) ? lane.map[0] : lane.map;
+    const m = /^T(\d+)$/.exec(typeof mapped === 'string' ? mapped : '') ?? /(\d+)$/.exec(name);
+    if (!m) continue;
+    const color = HEX.exec(str(lane.color) ?? '');
+    const material = str(lane.material)?.trim() || null;
+    out.set(Number(m[1]), { material: material?.slice(0, 32) ?? null, colorHex: color ? `#${color[1]!.toLowerCase()}` : null });
+  }
+  return out;
+}
+
 export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: string; label: string }[]): PrinterSnapshot {
   const info = { firmware: v.firmware, latencyMs: v.latencyMs === null ? null : Math.max(0, Math.round(v.latencyMs)), model: null };
   const klippy = v.klippy.state;
@@ -93,11 +164,12 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
       slotId: `tool-${i}`,
     };
   });
+  const lanes = lanesByTool(s);
   const slots: FilamentSlot[] = tools.map((t) => ({
     id: `tool-${t.index}`,
     source: { kind: 'toolhead', unit: t.index },
-    material: null,
-    colorHex: null,
+    material: lanes.get(t.index)?.material ?? null,
+    colorHex: lanes.get(t.index)?.colorHex ?? null,
     remainingPct: null,
     brand: null,
     feedsTool: t.index,
@@ -150,6 +222,9 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
     fans: fans(s),
     speedFactorPct: speedFactor === null ? null : Math.round(speedFactor * 100),
     light: v.lightPin && lightValue !== null ? lightValue > 0 : null,
+    macros: ready ? (v.macros ?? []) : [],
+    objects: state === 'printing' || state === 'paused' ? printObjects(s) : [],
+    sensors: sensors(s, v.chamberObject),
     info,
     capabilities: {
       cameras,
@@ -167,6 +242,8 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
         setFan: ready && s.fan !== undefined,
         setSpeed: ready,
         setLight: ready && v.lightPin !== null,
+        gcode: ready,
+        excludeObject: ready && s.exclude_object !== undefined,
       },
       readOnlyReason: null,
     },

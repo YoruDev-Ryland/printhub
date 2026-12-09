@@ -23,6 +23,8 @@ export async function liveRoutes(app: FastifyInstance): Promise<void> {
     const userId = req.user!.id;
     const tokenHash = hashToken(fastifyCookie.parse(req.headers.cookie ?? '')[SESSION_COOKIE] ?? '');
     const canView = new Map<string, boolean>();
+    /** Printers whose console this user may read. */
+    const canConsole = new Set<string>();
     // Snapshots are superseded by the next one, so a backed-up client skips them; removed/grantChanged are never dropped.
     const send = (msg: { type: string; [k: string]: unknown }): void => {
       if (socket.readyState !== socket.OPEN) return;
@@ -36,7 +38,10 @@ export async function liveRoutes(app: FastifyInstance): Promise<void> {
       send({ type: 'snapshot', snapshot });
     };
     const refresh = (printerId: string): void => {
-      const now = can(grantFor(db, printerId, userId), 'view');
+      const grant = grantFor(db, printerId, userId);
+      const now = can(grant, 'view');
+      if (can(grant, 'console')) canConsole.add(printerId);
+      else canConsole.delete(printerId);
       const before = canView.get(printerId) ?? false;
       canView.set(printerId, now);
       if (now && !before) sendSnapshot(printerId);
@@ -48,6 +53,9 @@ export async function liveRoutes(app: FastifyInstance): Promise<void> {
       switch (e.type) {
         case 'snapshot':
           if (canView.get(e.snapshot.printerId)) send({ type: 'snapshot', snapshot: e.snapshot });
+          break;
+        case 'console':
+          if (canConsole.has(e.printerId)) send({ type: 'console', printerId: e.printerId, lines: e.lines, reset: e.reset });
           break;
         case 'job':
           if (canView.get(e.printerId)) send({ type: 'job', printerId: e.printerId, job: e.job });
@@ -62,10 +70,12 @@ export async function liveRoutes(app: FastifyInstance): Promise<void> {
         case 'printerRemoved':
           if (canView.get(e.printerId)) send({ type: 'removed', printerId: e.printerId });
           canView.delete(e.printerId);
+          canConsole.delete(e.printerId);
           break;
         case 'sessionEnded':
           if (e.userId === userId && (!e.tokenHash || e.tokenHash === tokenHash)) {
             canView.clear();
+            canConsole.clear();
             socket.close(POLICY_VIOLATION, 'session ended');
           }
           break;

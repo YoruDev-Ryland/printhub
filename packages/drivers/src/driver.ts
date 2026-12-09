@@ -1,6 +1,6 @@
 // Agent-ready boundary: nothing in src/drivers may import from core/, printers/, auth/, db/, live/, http/ or Fastify.
 // Only the hub's core/ (DriverManager, seeding) wires drivers to the database and the event bus.
-import type { PrinterSnapshot } from '@printhub/shared';
+import type { ConsoleLine, PrinterSnapshot } from '@printhub/shared';
 
 export type DriverCommand =
   | { kind: 'pause' }
@@ -11,7 +11,10 @@ export type DriverCommand =
   | { kind: 'confirmBedClear' }
   | { kind: 'setFan'; fan: string; pct: number }
   | { kind: 'setSpeed'; pct: number }
-  | { kind: 'setLight'; on: boolean };
+  | { kind: 'setLight'; on: boolean }
+  | { kind: 'gcode'; script: string }
+  | { kind: 'macro'; name: string }
+  | { kind: 'excludeObject'; name: string };
 
 export interface PrintStart {
   jobId: string;
@@ -39,6 +42,10 @@ export interface PrinterDriver {
   onSnapshot(listener: (s: PrinterSnapshot) => void): () => void;
   /** The go2rtc source string for a camera, or null if unknown. A secret: never put it in a snapshot. */
   cameraSource?(cameraId: string): string | null;
+  /** The console lines held for this printer, oldest first. Only on printers that have a console. */
+  consoleLines?(): ConsoleLine[];
+  /** New console lines as they come. With `reset` they are the whole console and replace what came before. */
+  onConsole?(listener: (lines: ConsoleLine[], reset: boolean) => void): () => void;
   /** Copies the file to the printer and starts it. Resolves when the printer has accepted the start. */
   startPrint?(req: PrintStart, signal: AbortSignal): Promise<void>;
 }

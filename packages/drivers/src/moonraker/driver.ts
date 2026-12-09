@@ -1,4 +1,4 @@
-import { AUTH_ERROR_CODE, type PrinterError, type PrinterSnapshot } from '@printhub/shared';
+import { AUTH_ERROR_CODE, CONSOLE_MAX_LINES, MAX_MACROS, type ConsoleLine, type PrinterError, type PrinterSnapshot } from '@printhub/shared';
 import {
   CommandStateError,
   PrintStartError,
@@ -53,6 +53,15 @@ interface Webcam {
 /** Moonraker webcam services whose stream_url is an HTTP MJPEG stream (go2rtc's http source ingests those directly). */
 const MJPEG_SERVICES = new Set(['mjpegstreamer', 'mjpegstreamer-adaptive', 'uv4l-mjpeg']);
 const TEMP_MAX_SANE_C = 1000;
+/** How long a console command may take to be refused before it counts as accepted: it may run for minutes. */
+const SCRIPT_REFUSAL_MS = 1_500;
+/** Temperature reports ("ok B:60.0 /60.0 T0:210.1 /210.0"): polled by other screens, noise in a console. */
+const TEMP_REPORT = /^(?:ok\s+)?(?:[BCT]\d*:\s*-?\d|T\d*:)/;
+/** Commands the timelapse add-on sends itself for every frame: hundreds per print, none typed by a person. */
+const MACHINE_CHATTER = /^SET_GCODE_VARIABLE MACRO=TIMELAPSE_/;
+const CONSOLE_TEXT_MAX = 2000;
+/** Asked of Moonraker's store (it keeps 1000): more than is kept, since much of it is filtered out. */
+const STORE_FETCH = 1000;
 
 const NOOP_LOG: DriverLog = { info: () => {}, warn: () => {} };
 const extruderIndex = (name: string): number => (name === 'extruder' ? 0 : Number(name.slice('extruder'.length)));
@@ -64,6 +73,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  */
 export class MoonrakerDriver implements PrinterDriver {
   private readonly listeners = new Set<(s: PrinterSnapshot) => void>();
+  private readonly consoleListeners = new Set<(lines: ConsoleLine[], reset: boolean) => void>();
+  private console: ConsoleLine[] = [];
+  private macros: string[] = [];
   private running = false;
   /** Bumped on every (re)connect and teardown; callbacks from an older connection compare and bail. */
   private gen = 0;
@@ -120,6 +132,17 @@ export class MoonrakerDriver implements PrinterDriver {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  consoleLines(): ConsoleLine[] {
+    return [...this.console];
+  }
+
+  onConsole(listener: (lines: ConsoleLine[], reset: boolean) => void): () => void {
+    this.consoleListeners.add(listener);
+    return () => {
+      this.consoleListeners.delete(listener);
     };
   }
 
@@ -182,6 +205,25 @@ export class MoonrakerDriver implements PrinterDriver {
       case 'setLight':
         need(caps.setLight && this.lightPin !== null, 'Light control');
         return gcode(`SET_PIN PIN=${this.lightPin} VALUE=${cmd.on ? 1 : 0}`);
+      case 'gcode': {
+        need(caps.gcode === true, 'The console');
+        const script = cmd.script.trim();
+        if (!script) throw new CommandStateError('Nothing to send');
+        return this.sendScript(rpc, script);
+      }
+      case 'macro': {
+        need(caps.gcode === true, 'Running macros');
+        const name = this.macros.find((m) => m.toLowerCase() === cmd.name.toLowerCase());
+        if (!name) throw new CommandStateError(`This printer has no macro ${cmd.name}`);
+        return this.sendScript(rpc, name);
+      }
+      case 'excludeObject': {
+        need(caps.excludeObject === true, 'Leaving parts out');
+        const object = snap.objects?.find((o) => o.name === cmd.name);
+        if (!object || !/^[\w.-]+$/.test(object.name)) throw new CommandStateError('That part is not in this print');
+        if (object.excluded) throw new CommandStateError('That part is already left out');
+        return this.sendScript(rpc, `EXCLUDE_OBJECT NAME=${object.name}`);
+      }
       case 'confirmBedClear': {
         // Purely local: the interlock lives in the hub, Moonraker knows nothing about it.
         if (snap.state === 'finished') {
@@ -234,6 +276,51 @@ export class MoonrakerDriver implements PrinterDriver {
     }
   }
 
+  /**
+   * Sends console G-code. Klipper answers only when the script has finished, which can take minutes (homing, a
+   * long macro), so this waits just long enough to catch a refusal; later errors arrive as console lines.
+   */
+  private async sendScript(rpc: MoonrakerRpc, script: string): Promise<void> {
+    this.addConsole([{ t: Date.now(), kind: 'command', text: script.slice(0, CONSOLE_TEXT_MAX) }]);
+    const done = rpc.request('printer.gcode.script', { script }, { timeoutMs: 24 * 3600_000 }).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const err = await Promise.race([done, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), SCRIPT_REFUSAL_MS)))]);
+    clearTimeout(timer);
+    if (err instanceof MoonrakerRpcError && !(err instanceof MoonrakerAuthError)) throw new CommandStateError(err.message.trim().slice(0, 300));
+    if (err) throw err;
+  }
+
+  private addConsole(lines: ConsoleLine[]): void {
+    if (lines.length === 0) return;
+    this.console = [...this.console, ...lines].slice(-CONSOLE_MAX_LINES);
+    for (const l of [...this.consoleListeners]) l(lines, false);
+  }
+
+  /** Moonraker's stored console becomes ours. Never throws for a Moonraker-side error: the console just starts empty. */
+  private async loadConsole(gen: number): Promise<void> {
+    let stored: unknown[] = [];
+    try {
+      const res = await this.rpc!.request<{ gcode_store?: unknown[] }>('server.gcode_store', { count: STORE_FETCH });
+      if (Array.isArray(res.gcode_store)) stored = res.gcode_store;
+    } catch (err) {
+      if (!(err instanceof MoonrakerRpcError) || err instanceof MoonrakerAuthError) throw err;
+    }
+    if (gen !== this.gen) return;
+    const lines: ConsoleLine[] = [];
+    for (const entry of stored) {
+      if (!isRecord(entry) || typeof entry.message !== 'string') continue;
+      const kind = entry.type === 'command' ? 'command' : 'response';
+      if (kind === 'response' ? TEMP_REPORT.test(entry.message) : MACHINE_CHATTER.test(entry.message)) continue;
+      const seconds = num(entry.time);
+      lines.push({ t: seconds === null ? Date.now() : Math.round(seconds * 1000), kind, text: entry.message.slice(0, CONSOLE_TEXT_MAX) });
+    }
+    this.console = lines.slice(-CONSOLE_MAX_LINES);
+    for (const l of [...this.consoleListeners]) l(this.consoleLines(), true);
+  }
+
   cameraSource(cameraId: string): string | null {
     return this.cameras.find((c) => c.id === cameraId)?.url ?? null;
   }
@@ -279,6 +366,8 @@ export class MoonrakerDriver implements PrinterDriver {
       await this.refreshKlippy(gen);
       if (gen !== this.gen) return;
       await this.loadWebcams(gen);
+      if (gen !== this.gen) return;
+      await this.loadConsole(gen);
       if (gen !== this.gen) return;
       const wasOnline = this.link === 'online';
       this.link = 'online';
@@ -444,7 +533,19 @@ export class MoonrakerDriver implements PrinterDriver {
     const want = (name: string, fields: string[] | null): void => {
       if (has.has(name)) sub[name] = fields;
     };
-    want('print_stats', ['state', 'filename', 'print_duration', 'message', 'info']);
+    want('print_stats', ['state', 'filename', 'print_duration', 'filament_used', 'message', 'info']);
+    want('exclude_object', ['objects', 'excluded_objects', 'current_object']);
+    for (const o of objects) {
+      if (o.startsWith('temperature_sensor ') || o.startsWith('temperature_fan ')) want(o, ['temperature']);
+      else if (o.startsWith('AFC_lane ')) want(o, ['material', 'color', 'map']);
+    }
+    // Macros starting with an underscore are the printer's own helpers, hidden by its other screens too.
+    const macros = objects
+      .filter((o) => o.startsWith('gcode_macro ') && !o.startsWith('gcode_macro _'))
+      .map((o) => o.slice('gcode_macro '.length).trim())
+      .filter((m) => /^[\w.-]{1,64}$/.test(m))
+      .sort((a, b) => a.localeCompare(b))
+      .slice(0, MAX_MACROS);
     want('virtual_sdcard', ['progress']);
     want('toolhead', ['extruder']);
     want('gcode_move', ['speed_factor', 'gcode_position']);
@@ -462,6 +563,7 @@ export class MoonrakerDriver implements PrinterDriver {
     this.nozzleDiameters = nozzleDiameters;
     this.chamberObject = chamberObject;
     this.lightPin = lightPin;
+    this.macros = macros;
     this.statusChanged(gen);
   }
 
@@ -525,6 +627,12 @@ export class MoonrakerDriver implements PrinterDriver {
           if (isRecord(fields)) this.status[name] = { ...this.status[name], ...fields };
         }
         this.statusChanged(gen);
+        return;
+      }
+      case 'notify_gcode_response': {
+        const text = params[0];
+        if (typeof text !== 'string' || !text || TEMP_REPORT.test(text)) return;
+        this.addConsole([{ t: Date.now(), kind: 'response', text: text.slice(0, CONSOLE_TEXT_MAX) }]);
         return;
       }
       case 'notify_klippy_disconnected':
@@ -597,6 +705,7 @@ export class MoonrakerDriver implements PrinterDriver {
       fileMeta: this.fileMeta,
       chamberObject: this.chamberObject,
       lightPin: this.lightPin,
+      macros: this.macros,
       bedClear: this.bedClear,
       finishAcknowledged: this.finishAcknowledged,
       firmware: this.firmware,

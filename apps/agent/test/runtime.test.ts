@@ -284,6 +284,43 @@ describe('AgentRuntime', () => {
   });
 });
 
+describe('AgentRuntime console', () => {
+  function consoleFactory() {
+    let emit: (lines: { t: number; kind: 'command' | 'response'; text: string }[], reset: boolean) => void = () => {};
+    const stored = [{ t: 1, kind: 'response' as const, text: 'ready' }];
+    const fake: DriverFactory = (p) => {
+      const d = simDriverFactory({ ...p, config: { profile: 'creator5pro' } });
+      d.consoleLines = () => stored;
+      d.onConsole = (l) => {
+        emit = l;
+        return () => {};
+      };
+      return d;
+    };
+    return { fake, say: (text: string) => emit([{ t: 2, kind: 'response', text }], false) };
+  }
+  const printers = [{ id: 'p1', driver: 'fake', config: {}, secrets: {} }];
+
+  it('sends the whole console on welcome and new lines as they come, to a hub that takes them', async () => {
+    const { fake, say } = consoleFactory();
+    const hub = boot({ fake });
+    hub.deliver({ type: 'welcome', agentId: 'a1', printers, features: ['console'] });
+    await runtime!.idle();
+    expect(hub.of('console')).toEqual([{ type: 'console', printerId: 'p1', reset: true, lines: [{ t: 1, kind: 'response', text: 'ready' }] }]);
+    say('// homed');
+    expect(hub.of('console').at(-1)).toEqual({ type: 'console', printerId: 'p1', reset: false, lines: [{ t: 2, kind: 'response', text: '// homed' }] });
+  });
+
+  it('sends no console to a hub that did not ask for it', async () => {
+    const { fake, say } = consoleFactory();
+    const hub = boot({ fake });
+    hub.deliver({ type: 'welcome', agentId: 'a1', printers });
+    await runtime!.idle();
+    say('// homed');
+    expect(hub.of('console')).toEqual([]);
+  });
+});
+
 describe('AgentRuntime print', () => {
   const BODY = Buffer.from('G28\n');
   const SHA = createHash('sha256').update(BODY).digest('hex');

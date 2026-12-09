@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import type { JobView, PrinterSnapshot } from '@printhub/shared';
+import type { ConsoleLine, JobView, PrinterSnapshot } from '@printhub/shared';
 
 /**
  * `unreachable`: the socket has never opened (e.g. a proxy not forwarding WebSocket upgrades);
@@ -73,7 +73,11 @@ function isJob(v: unknown): v is JobView {
 }
 
 /** What a socket message means: a change to the live state, or a job event for the callbacks. */
-type Message = Action | { type: 'job'; job: JobView } | { type: 'queue' };
+type Message =
+  | Action
+  | { type: 'job'; job: JobView }
+  | { type: 'queue' }
+  | { type: 'console'; printerId: string; lines: ConsoleLine[]; reset: boolean };
 
 function parseMessage(data: unknown): Message | null {
   if (typeof data !== 'string') return null;
@@ -97,6 +101,9 @@ function parseMessage(data: unknown): Message | null {
   // The queue message carries no payload: it only says the queue may have changed.
   if (msg.type === 'queue') return { type: 'queue' };
   if (msg.type === 'job' && 'job' in msg && isJob(msg.job)) return { type: 'job', job: msg.job };
+  if (msg.type === 'console' && 'printerId' in msg && typeof msg.printerId === 'string' && 'lines' in msg && Array.isArray(msg.lines)) {
+    return { type: 'console', printerId: msg.printerId, lines: msg.lines as ConsoleLine[], reset: 'reset' in msg && msg.reset === true };
+  }
   return null;
 }
 
@@ -111,6 +118,8 @@ export interface LiveCallbacks {
   onJob?: (job: JobView) => void;
   /** The print queue may have changed (entries added, removed, approved, started). */
   onQueue?: () => void;
+  /** New console lines of a printer; with `reset` they are its whole console. */
+  onConsole?: (printerId: string, lines: ConsoleLine[], reset: boolean) => void;
 }
 
 /* ---------- one shared connection ---------- */
@@ -159,6 +168,11 @@ function connect(): () => void {
       if (msg.type === 'job') {
         const { job } = msg;
         notify((cb) => cb.onJob?.(job));
+        return;
+      }
+      if (msg.type === 'console') {
+        const { printerId, lines, reset } = msg;
+        notify((cb) => cb.onConsole?.(printerId, lines, reset));
         return;
       }
       if (msg.type === 'queue') {
