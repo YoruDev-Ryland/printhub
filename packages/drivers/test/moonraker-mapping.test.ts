@@ -111,6 +111,14 @@ describe('moonraker mapping', () => {
     expect(s.job?.remainingS).toBe(5947);
   });
 
+  it('filament used in grams: the slicer\'s weight for its length, or a typical filament when the file gives none', () => {
+    const status = { print_stats: { state: 'printing', filename: 'a.gcode', filament_used: 10_000 } };
+    const exact = toSnapshot('p1', view({ fileMeta: { estimatedTimeS: null, layerCount: null, gramsPerMm: 217.37 / 69516.78 } }, status), []);
+    expect(exact.job!.filamentUsedG).toBe(31.3);
+    expect(toSnapshot('p1', view({}, status), []).job!.filamentUsedG).toBe(30);
+    expect(toSnapshot('p1', view({}, { print_stats: { state: 'printing', filename: 'a.gcode' } }), []).job!.filamentUsedG).toBeNull();
+  });
+
   it('a null total layer with fileMeta.layerCount 120 → 120', () => {
     const s = toSnapshot('p1', view({ fileMeta: { estimatedTimeS: null, layerCount: 120 } }, { print_stats: { state: 'printing', filename: 'a.gcode' } }), []);
     expect(s.job?.totalLayers).toBe(120);

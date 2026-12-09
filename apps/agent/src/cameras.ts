@@ -210,7 +210,11 @@ export class AgentCameras {
     hub.on('message', (data, isBinary) => {
       if (!done && local.readyState === WebSocket.OPEN) local.send(data, { binary: isBinary });
     });
-    local.on('close', (code) => finish(code === 1000 ? 1000 : 1011, code === 1000 ? 'Camera stream ended' : 'Camera unavailable'));
+    local.on('close', (code) => {
+      // go2rtc ending a stream nobody asked it to end is the camera's doing: worth a line when chasing drops
+      if (!done) this.opts.log.warn(`a camera stream was ended by the camera relay (code ${code})`);
+      finish(code === 1000 ? 1000 : 1011, code === 1000 ? 'Camera stream ended' : 'Camera unavailable');
+    });
     hub.on('close', () => finish(1000, 'viewer left'));
     local.on('error', () => local.terminate());
     hub.on('error', () => hub.terminate());

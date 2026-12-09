@@ -293,24 +293,36 @@ describe('CameraView', () => {
     expect(screen.getByLabelText('Connecting to Chamber')).toBeInTheDocument();
   });
 
-  it('retries once on its own when the socket closed but the camera still answers (e.g. a hub restart)', async () => {
+  it('a playing stream that drops reconnects quietly with its picture kept, then falls back to the message and one slow retry', async () => {
     mockApi({ 'GET /api/printers/p1/cameras/chamber/frame.jpeg': () => ({ status: 200, body: {} }) });
     render(<CameraView printerId="p1" cameraId="chamber" label="Chamber" />);
     await vi.waitFor(() => expect(camSocket()).toBeDefined());
     const first = camSocket();
     act(() => first.open());
     act(() => first.binary());
-    act(() => first.serverClose(1006));
-    expect(await screen.findByText('Camera unavailable')).toBeInTheDocument();
-    // one automatic retry a few seconds later
-    await vi.waitFor(() => expect(camSocket()).not.toBe(first), { timeout: 5_000 });
+    const picture = document.querySelector('video-rtc img');
+    expect(picture).not.toBeNull();
+    act(() => first.serverClose(1011));
+    // no message, no spinner, and the picture is still there while it reconnects
+    await vi.waitFor(() => expect(camSocket()).not.toBe(first), { timeout: 2_000 });
+    expect(screen.queryByText('Camera unavailable')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Connecting to Chamber')).not.toBeInTheDocument();
+    expect(document.querySelector('video-rtc img')).toBe(picture);
+    // a second quiet reconnect, then the message with one retry a few seconds later
     const second = camSocket();
-    // that retry fails too: the message stays, with no further automatic retries
-    act(() => second.serverClose(1006));
+    act(() => second.serverClose(1011));
+    await vi.waitFor(() => expect(camSocket()).not.toBe(second), { timeout: 2_000 });
+    const third = camSocket();
+    act(() => third.serverClose(1011));
+    expect(await screen.findByText('Camera unavailable')).toBeInTheDocument();
+    expect(document.querySelector('video-rtc img')).toBeNull();
+    await vi.waitFor(() => expect(camSocket()).not.toBe(third), { timeout: 5_000 });
+    const fourth = camSocket();
+    act(() => fourth.serverClose(1011));
     expect(await screen.findByText('Camera unavailable')).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 3_500));
-    expect(camSocket()).toBe(second);
-  }, 15_000);
+    expect(camSocket()).toBe(fourth);
+  }, 20_000);
 
   it('says the relay is not set up when the hub answers 503 "Camera relay is not configured"', async () => {
     mockApi({

@@ -7,7 +7,7 @@ export interface KlipperView {
   status: Record<string, Record<string, unknown>>;
   extruders: string[]; // ['extruder','extruder1',...]
   nozzleDiameters: (number | null)[];
-  fileMeta: { estimatedTimeS: number | null; layerCount: number | null } | null;
+  fileMeta: { estimatedTimeS: number | null; layerCount: number | null; gramsPerMm?: number | null } | null;
   chamberObject: string | null;
   lightPin: string | null;
   bedClear: boolean;
@@ -18,6 +18,8 @@ export interface KlipperView {
 }
 
 const KLIPPY_ACTION = 'Restart the firmware from Fluidd or Mainsail';
+/** Grams in a millimetre of 1.75 mm filament at 1.25 g/cm³ (between PLA and PETG): used when the file doesn't say. */
+export const TYPICAL_GRAMS_PER_MM = 0.003;
 const JOB_STATES = new Set(['printing', 'paused', 'complete', 'error']);
 
 /** A finite number, or null for Klipper's "unknown" sentinels (-1, null, missing, NaN). */
@@ -44,6 +46,7 @@ function job(v: KlipperView): JobProgress | null {
   const elapsedS = Math.max(0, num(ps.print_duration) ?? 0);
   const info = (ps.info ?? {}) as Record<string, unknown>;
   const pos = v.status.gcode_move?.gcode_position;
+  const usedMm = num(ps.filament_used);
   const remainingS = progress > 0.01 ? Math.max(0, Math.round(elapsedS / progress - elapsedS)) : (v.fileMeta?.estimatedTimeS ?? null);
   return {
     fileName,
@@ -53,7 +56,7 @@ function job(v: KlipperView): JobProgress | null {
     zMm: Array.isArray(pos) ? num(pos[2]) : null,
     elapsedS: Math.round(elapsedS),
     remainingS,
-    filamentUsedG: null,
+    filamentUsedG: usedMm === null ? null : round1(usedMm * (v.fileMeta?.gramsPerMm ?? TYPICAL_GRAMS_PER_MM)),
   };
 }
 

@@ -570,7 +570,14 @@ export class MoonrakerDriver implements PrinterDriver {
       const meta = await this.rpc!.request<Record<string, unknown>>('server.files.metadata', { filename });
       if (gen !== this.gen || filename !== this.metaFor) return;
       const layers = num(meta.layer_count);
-      this.fileMeta = { estimatedTimeS: num(meta.estimated_time), layerCount: layers === null ? null : Math.round(layers) };
+      // The slicer's own weight for its own length: exact for this file's filament, whatever its density.
+      const mm = num(meta.filament_total);
+      const grams = num(meta.filament_weight_total);
+      this.fileMeta = {
+        estimatedTimeS: num(meta.estimated_time),
+        layerCount: layers === null ? null : Math.round(layers),
+        gramsPerMm: mm !== null && grams !== null && mm > 0 && grams > 0 ? grams / mm : null,
+      };
       this.scheduleEmit();
     } catch (err) {
       // Moonraker has no metadata for it: the job just lacks estimates. A transport failure is retried after the

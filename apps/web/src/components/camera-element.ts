@@ -52,7 +52,10 @@ export class PrinthubVideoRTC extends VideoRTC {
     const video = this.video!;
     video.controls = false;
     video.muted = true;
-    video.addEventListener('playing', () => this.emit('playing'));
+    video.addEventListener('playing', () => {
+      this.endPictures(); // video took over from a picture kept through a reconnect
+      this.emit('playing');
+    });
   }
 
   /** Connect (or reconnect) to `url`, a same-origin path such as /api/printers/p1/cameras/c/ws. */
@@ -118,7 +121,10 @@ export class PrinthubVideoRTC extends VideoRTC {
 
   override onopen(): string[] {
     this.mjpegWs = null;
-    this.endPictures();
+    // a picture left from before a reconnect stays until this connection shows something
+    clearTimeout(this.decodeTimer);
+    this.decoding = false;
+    this.waiting = null;
     const modes = super.onopen();
     const ws = this.ws;
     if (this.onmessage) {
@@ -135,13 +141,15 @@ export class PrinthubVideoRTC extends VideoRTC {
   override onmjpeg(): void {
     if (this.mjpegWs === this.ws) return;
     this.mjpegWs = this.ws;
-    const img = document.createElement('img');
-    img.alt = '';
-    img.decoding = 'async';
-    img.style.cssText = 'display:block;width:100%;height:100%';
-    this.picture = img;
-    if (this.video) this.video.style.display = 'none';
-    this.appendChild(img);
+    if (!this.picture) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'async';
+      img.style.cssText = 'display:block;width:100%;height:100%';
+      this.picture = img;
+      if (this.video) this.video.style.display = 'none';
+      this.appendChild(img);
+    }
     this.ondata = (data) => {
       this.draw(data);
       this.emit('playing');
@@ -149,11 +157,16 @@ export class PrinthubVideoRTC extends VideoRTC {
     this.send({ type: 'mjpeg' });
   }
 
-  /** The socket closed under us (server, network, a failed stream): report it instead of reconnecting. */
+  /**
+   * The socket closed under us (server, network, a failed stream): report it instead of reconnecting. The last
+   * picture stays on screen, so a reconnect that follows at once shows a short freeze, not an empty box;
+   * {@link stop} clears it.
+   */
   override onclose(): boolean {
     if (this.wsState === WebSocket.CLOSED) return false;
     this.ws = null;
-    this.stop();
+    this.wsState = WebSocket.CLOSED;
+    this.last = null;
     this.emit('closed');
     return false;
   }

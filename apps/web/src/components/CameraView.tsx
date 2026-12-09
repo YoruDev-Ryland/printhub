@@ -4,21 +4,26 @@ import { useLatestFrame } from '../lib/frames';
 import { CAMERA_TAG, defineCameraElement, type PrinthubVideoRTC } from './camera-element';
 import { CameraOffIcon } from './Icons';
 
-type ViewState = 'connecting' | 'playing' | 'unavailable' | 'relay';
+type ViewState = 'connecting' | 'playing' | 'resuming' | 'unavailable' | 'relay';
 
 /** After a drop that looks passing (the camera still answers), try once more on our own after this long. */
 export const AUTO_RETRY_MS = 3_000;
-/** A stream that played this long was working: its next drop gets an automatic retry again. */
+/** A stream that played this long was working: its next drops are picked up quietly again. */
 export const STEADY_MS = 15_000;
+/** A stream that was playing and dropped reconnects at once this many times, with the last picture left up. */
+export const QUIET_RETRIES = 2;
+/** How long a quiet reconnect waits before dialling. */
+export const QUIET_RETRY_MS = 300;
 
 /**
  * A live camera through the hub: go2rtc's player (MSE, falling back to MJPEG) on
  * /api/printers/:id/cameras/:cam/ws. Until the stream plays, the camera's most recent frame shows blurred
  * behind a spinner (while connecting) or behind the message, so the box is never black. "Camera unavailable" with
- * Retry when the stream fails, and a setup hint when the hub has no camera relay. When the socket drops but the
- * camera still answers (a hub restart, say), it retries once by itself after a few seconds; it gets another
- * automatic retry only after it has played steadily for a while, so a stream that keeps dropping ends at
- * Retry and never flickers forever. The stream closes on unmount and while the tab is hidden,
+ * Retry when the stream fails, and a setup hint when the hub has no camera relay. A stream that was playing and
+ * drops (cameras hiccup) reconnects at once with its last picture left on screen, so it shows as a short
+ * freeze and no message. If that fails too and the camera still answers (a hub restart, say), it retries once
+ * more after a few seconds behind the message. The quiet reconnects come back only after it has played steadily
+ * for a while, so a stream that keeps dropping ends at Retry and never flickers forever. The stream closes on unmount and while the tab is hidden,
  * and reopens when the tab is visible again.
  */
 export function CameraView({
@@ -41,6 +46,8 @@ export function CameraView({
   const wanted = useRef(true);
   /** Automatic retries left until the stream plays again. */
   const autoRetries = useRef(1);
+  /** Quiet reconnects left; see {@link QUIET_RETRIES}. */
+  const quietRetries = useRef(0);
   const [state, setState] = useState<ViewState>('connecting');
   const url = cameraSocketPath(printerId, cameraId);
   const last = useLatestFrame(printerId, cameraId);
@@ -53,17 +60,30 @@ export function CameraView({
     let steadyTimer: ReturnType<typeof setTimeout> | undefined;
     wanted.current = true;
     autoRetries.current = 1;
+    quietRetries.current = 0;
+    let played = false;
     el.onplayer = (e) => {
       if (!alive) return;
       clearTimeout(steadyTimer);
       if (e === 'connecting') {
-        setState('connecting');
+        setState((s) => (s === 'resuming' ? s : 'connecting'));
       } else if (e === 'playing') {
+        if (!played) quietRetries.current = QUIET_RETRIES;
+        played = true;
         steadyTimer = setTimeout(() => {
           autoRetries.current = 1;
+          quietRetries.current = QUIET_RETRIES;
         }, STEADY_MS);
         setState('playing');
+      } else if (played && quietRetries.current > 0 && !document.hidden) {
+        quietRetries.current--;
+        const n = ++attempt.current;
+        setState('resuming');
+        retryTimer = setTimeout(() => {
+          if (alive && n === attempt.current && !document.hidden) el.start(url);
+        }, QUIET_RETRY_MS);
       } else {
+        el.stop(); // clears the picture kept for a quiet reconnect
         wanted.current = false;
         const n = ++attempt.current;
         void probeCamera(printerId, cameraId).then((problem) => {
@@ -83,8 +103,10 @@ export function CameraView({
     if (!document.hidden) el.start(url);
 
     const onVisibility = () => {
-      if (document.hidden) el.stop();
-      else if (wanted.current) el.start(url);
+      if (document.hidden) {
+        el.stop();
+        setState((s) => (s === 'resuming' ? 'connecting' : s)); // its kept picture is gone
+      } else if (wanted.current) el.start(url);
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -106,7 +128,8 @@ export function CameraView({
     if (!document.hidden) player.current?.start(url);
   }
 
-  const playing = state === 'playing';
+  // 'resuming' looks like playing: the last picture stays up while the stream reconnects
+  const playing = state === 'playing' || state === 'resuming';
   return (
     <div className={`cam camview camview-${fit} ${className}`.trim()} data-state={state}>
       <div ref={host} className="camview-media" aria-hidden={!playing} />
