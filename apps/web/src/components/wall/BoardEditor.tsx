@@ -1,8 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ToggleGroup } from 'radix-ui';
 import { useNavigate } from 'react-router';
-import { PRINTER_WIDGETS, WIDGET_KINDS, gridFor, type BoardConfig, type BoardView, type BoardWidget, type WidgetKind } from '@printhub/shared';
-import { SCREEN_SHAPES, WIDGET_INFO, addWidget, boardPrinters, refit, starterWidgets, useBoardActions, useBox, type WallPrinter } from '../../lib/boards';
+import { PRINTER_WIDGETS, WALL_THEMES, WIDGET_KINDS, gridFor, type BoardConfig, type BoardView, type BoardWidget, type WidgetKind } from '@printhub/shared';
+import { SCREEN_SHAPES, THEME_INFO, WIDGET_INFO, addWidget, boardPrinters, refit, starterWidgets, useBoardActions, useBox, type WallPrinter } from '../../lib/boards';
 import type { LiveStatus } from '../../lib/live';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Field, FormError } from '../Field';
@@ -254,6 +254,20 @@ export function BoardEditor({ board, printers, status }: { board: BoardView; pri
               </section>
             </>
           )}
+
+          <section className="wed-sec">
+            <h2 className="wed-lab" id="wed-look">
+              Look
+            </h2>
+            <ToggleGroup.Root type="single" className="seg wed-seg" aria-labelledby="wed-look" value={config.theme} onValueChange={(v) => v && patch({ theme: v as BoardConfig['theme'] })}>
+              {WALL_THEMES.map((t) => (
+                <ToggleGroup.Item key={t} value={t} className="seg-item">
+                  {THEME_INFO[t].name}
+                </ToggleGroup.Item>
+              ))}
+            </ToggleGroup.Root>
+            <p className="field-hint">{THEME_INFO[config.theme].blurb}</p>
+          </section>
 
           <section className="wed-sec wed-times">
             <h2 className="wed-lab">Timing</h2>

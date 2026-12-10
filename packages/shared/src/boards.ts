@@ -11,7 +11,7 @@ export const PRINTER_WIDGETS: ReadonlySet<WidgetKind> = new Set(['printer', 'cam
  * How a board is drawn. A theme changes only the look (surfaces, edges, depth); what each widget says and where it
  * sits are the same in every theme, so a new one is a stylesheet, not new widgets.
  */
-export const WALL_THEMES = ['ruled'] as const;
+export const WALL_THEMES = ['ruled', 'glass'] as const;
 export type WallTheme = (typeof WALL_THEMES)[number];
 
 export const BOARD_MAX_COLS = 32;

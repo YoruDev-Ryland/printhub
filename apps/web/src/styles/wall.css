@@ -64,6 +64,121 @@
   border-bottom: 1px solid var(--w-rule);
 }
 
+/* ---------- theme: glass ---------- */
+/*
+ * A dark room with two soft lights in it, and the board as panes of glass hung in front. Every pane is turned
+ * towards a viewer at the middle of the screen (its --cx and --cy say how far it is from there), so the wall reads as
+ * a shallow curve. The room behind is only soft gradients, so the panes
+ * need no backdrop blur: this costs a small computer behind a television nothing.
+ */
+.wboard[data-theme='glass'] {
+  --w-field: #09090b;
+  --w-rule: rgba(255, 255, 255, 0.1);
+  --w-rule2: rgba(255, 255, 255, 0.18);
+  --w-ink: #f4f1ec;
+  --w-ink2: #bdb8b0;
+  --w-ink3: #8b8680;
+  --w-ink4: rgba(255, 255, 255, 0.16);
+  --w-run: #f6a55a;
+  --w-ok: #6cc79c;
+  --w-stop: #ec6259;
+  --w-dark: #17120c;
+  --w-tilt-x: 9deg;
+  --w-tilt-y: 6deg;
+  background:
+    radial-gradient(62em 42em at 16% 10%, rgba(246, 165, 90, 0.17), transparent 62%),
+    radial-gradient(54em 46em at 88% 92%, rgba(92, 128, 214, 0.17), transparent 64%),
+    radial-gradient(40em 30em at 62% 28%, rgba(255, 255, 255, 0.035), transparent 70%),
+    radial-gradient(100em 70em at 50% 50%, #17161b, #08080a 78%);
+}
+.wboard[data-theme='glass'] .wgrid,
+.wboard[data-theme='glass'] .wauto-body {
+  perspective: 78em;
+  perspective-origin: 50% 50%;
+}
+.wboard[data-theme='glass'] .wgrid {
+  inset: 0.4em;
+}
+.wboard[data-theme='glass'] .wauto {
+  padding: 0.4em;
+}
+.wboard[data-theme='glass'] .wauto-row {
+  transform-style: preserve-3d;
+}
+.wboard[data-theme='glass'] .wcell {
+  margin: 0.5em;
+  border-radius: 1.15em;
+  /* the sheen runs from the corner nearest the upper-left light */
+  background: linear-gradient(calc(140deg + var(--cx, 0) * 18deg), rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.03) 52%, rgba(255, 255, 255, 0.045));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.085),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 1.4em 2.6em -1.1em rgba(0, 0, 0, 0.75);
+  /* set back a little, so the edge a pane turns towards the viewer stays on the screen */
+  transform: translateZ(-2.4em) rotateY(calc(var(--cx, 0) * -1 * var(--w-tilt-x))) rotateX(calc(var(--cy, 0) * var(--w-tilt-y)));
+  animation: wfloat 11s ease-in-out infinite;
+  animation-delay: calc(var(--cx, 0) * -2.3s + var(--cy, 0) * -1.7s);
+}
+@keyframes wfloat {
+  50% {
+    translate: 0 -0.28em;
+  }
+}
+.wboard[data-theme='glass'] .wcell[data-fill] {
+  background: linear-gradient(calc(140deg + var(--cx, 0) * 18deg), color-mix(in srgb, var(--w-run) 96%, #fff), color-mix(in srgb, var(--w-run) 86%, #000));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 4em -0.6em color-mix(in srgb, var(--w-run) 55%, transparent),
+    0 1.4em 2.6em -1.1em rgba(0, 0, 0, 0.75);
+}
+.wboard[data-theme='glass'] .wcell[data-fill='fault'] {
+  background: linear-gradient(calc(140deg + var(--cx, 0) * 18deg), color-mix(in srgb, var(--w-stop) 96%, #fff), color-mix(in srgb, var(--w-stop) 84%, #000));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 4em -0.6em color-mix(in srgb, var(--w-stop) 55%, transparent),
+    0 1.4em 2.6em -1.1em rgba(0, 0, 0, 0.75);
+}
+/* state is a lit edge of the pane, not a bar laid on it */
+.wboard[data-theme='glass'] .wcell[data-tone]::before {
+  inset: 18% auto 18% 0;
+  width: 0.2em;
+  border-radius: 0 0.2em 0.2em 0;
+  box-shadow: 0 0 1.4em 0.1em currentColor;
+  color: transparent;
+}
+.wboard[data-theme='glass'] .wcell[data-tone='run']::before {
+  color: color-mix(in srgb, var(--w-run) 60%, transparent);
+}
+.wboard[data-theme='glass'] .wcell[data-tone='ok']::before {
+  color: color-mix(in srgb, var(--w-ok) 55%, transparent);
+}
+.wboard[data-theme='glass'] .wcam-over {
+  background: linear-gradient(to top, rgba(9, 9, 11, 0.9) 0, rgba(9, 9, 11, 0.08) 46%, rgba(9, 9, 11, 0.42) 100%);
+}
+.wboard[data-theme='glass'] .wstrip,
+.wboard[data-theme='glass'] .wunder {
+  margin: 0.5em;
+  border: 0;
+  border-radius: 1.15em;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.03));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.085),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 1em 2em -1em rgba(0, 0, 0, 0.7);
+}
+/* Arranging is done flat: a widget is where the pointer is. */
+.wboard[data-theme='glass'][data-editing] .wcell {
+  transform: none;
+  animation: none;
+  background-color: #141317;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wboard[data-theme='glass'] .wcell {
+    animation: none;
+  }
+}
+
 /* ---------- a cell ---------- */
 .wcell {
   position: relative;

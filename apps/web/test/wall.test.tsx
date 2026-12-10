@@ -228,6 +228,23 @@ describe('arranging a board', () => {
     expect(screen.getByText('The board is full. Make a widget smaller or remove one first.')).toBeInTheDocument();
   });
 
+  it('changes a board’s look, and the board is drawn in it', async () => {
+    const saved: { config: BoardConfig }[] = [];
+    const { user } = await open('/wall/b1/edit', [board('b1', 'Shop')], {
+      'PUT /api/boards/b1': (body) => {
+        saved.push(body as { config: BoardConfig });
+        return { status: 200, body: { id: 'b1', updatedAt: 2, ...(body as object) } };
+      },
+    });
+    await user.click(await screen.findByRole('radio', { name: 'Glass' }));
+    expect(document.querySelector('.wboard')).toHaveAttribute('data-theme', 'glass');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.config.theme).toBe('glass');
+    expect(await screen.findByRole('region', { name: 'Creator 5 Pro' })).toBeInTheDocument();
+    expect(document.querySelector('.wboard')).toHaveAttribute('data-theme', 'glass');
+  });
+
   it('deletes a board after asking', async () => {
     const { user, router, calls } = await open('/wall/b1/edit', [board('b1', 'Shop')], { 'DELETE /api/boards/b1': () => ({ status: 204 }) });
     await user.click(await screen.findByRole('button', { name: 'Delete board' }));

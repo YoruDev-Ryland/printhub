@@ -11,6 +11,7 @@ import {
   type PrinterSnapshot,
   type PrinterSummary,
   type StatsView,
+  type WallTheme,
   type WidgetKind,
 } from '@printhub/shared';
 import { ApiError, api } from './api';
@@ -229,6 +230,11 @@ export function starterWidgets(cols: number, rows: number, printers: readonly Wa
   base.push({ id: 'w10', kind: 'filament', x: used, y: 4, w: 12 - used, h: 2 });
   return refit(base, { cols: 12, rows: 6 }, { cols, rows });
 }
+
+export const THEME_INFO: Record<WallTheme, { name: string; blurb: string }> = {
+  ruled: { name: 'Ruled', blurb: 'One dark field divided by hairlines, like a departures board.' },
+  glass: { name: 'Glass', blurb: 'Floating glass panels, each turned a little towards the middle of the screen. They lie flat while you arrange them.' },
+};
 
 /** Screen shapes the editor offers; the grid for each comes from `gridFor`. */
 export const SCREEN_SHAPES: { id: string; label: string; width: number; height: number }[] = [
