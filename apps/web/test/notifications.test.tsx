@@ -167,7 +167,7 @@ describe('Notifications page', () => {
     mockApi({ ...signedIn(false), 'GET /api/me/notifications': () => ({ status: 200, body: defaults }) });
     renderApp('/printers');
     await userEvent.click(await screen.findByRole('button', { name: /account menu/i }));
-    const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Notifications' })).toHaveAttribute('href', '/notifications');
+    const menu = await screen.findByRole('group', { name: 'Account' });
+    expect(within(menu).getByRole('link', { name: 'Notifications' })).toHaveAttribute('href', '/notifications');
   });
 });

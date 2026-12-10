@@ -76,7 +76,7 @@ describe('Printer detail page', () => {
     await renderDetail('/printers/c5', [summary('c5', 'Creator 5 Pro', 'owner')], [snapshot('c5')]);
     expect(await screen.findByRole('region', { name: 'Controls' })).toBeInTheDocument();
     const tabs = screen.getByRole('navigation', { name: 'Printer sections' });
-    expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Overview', 'History', 'Timelapses', 'Maintenance', 'Access', 'Settings']);
+    expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual(['Overview', 'Queue', 'History', 'Timelapses', 'Maintenance', 'Access', 'Settings']);
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel job' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Emergency stop' })).toBeInTheDocument();

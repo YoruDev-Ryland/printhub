@@ -46,9 +46,9 @@ export function MotionPanel({ printerId, motion, enabled }: { printerId: string;
       <h2 className="pd-h2">Motion</h2>
       <dl className="jog-pos num">
         {AXES.map((a, i) => (
-          <div key={a} className={motion.homed[a] ? undefined : 'jog-unhomed'}>
+          <div key={a} className={motion.homed[a] && motion.position ? undefined : 'jog-unhomed'}>
             <dt>{a.toUpperCase()}</dt>
-            <dd>{motion.homed[a] ? (motion.position ? motion.position[i]!.toFixed(a === 'z' ? 2 : 1) : '…') : 'not homed'}</dd>
+            <dd>{motion.homed[a] ? (motion.position ? motion.position[i]!.toFixed(a === 'z' ? 2 : 1) : 'homed') : 'not homed'}</dd>
           </div>
         ))}
       </dl>

@@ -215,7 +215,7 @@ describe('Timelapses tab', () => {
     await tab([]);
     const nav = await screen.findByRole('navigation', { name: 'Printer sections' });
     const names = within(nav).getAllByRole('link').map((l) => l.textContent);
-    expect(names).toEqual(['Overview', 'History', 'Timelapses', 'Maintenance']);
+    expect(names).toEqual(['Overview', 'Queue', 'History', 'Timelapses', 'Maintenance']);
     expect(within(nav).getByRole('link', { name: 'Timelapses' })).toHaveAttribute('aria-current', 'page');
   });
 

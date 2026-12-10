@@ -120,7 +120,7 @@ describe('Printer Maintenance tab', () => {
   it('sits after Timelapses and lists only this printer’s tasks, without actions for people who don’t manage it', async () => {
     await tab('viewer', [task('a', { name: 'Clean bed', canManage: false })]);
     const tabs = await screen.findByRole('navigation', { name: 'Printer sections' });
-    expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual(['Overview', 'History', 'Timelapses', 'Maintenance']);
+    expect(within(tabs).getAllByRole('link').map((l) => l.textContent)).toEqual(['Overview', 'Queue', 'History', 'Timelapses', 'Maintenance']);
     const row = await rowOf('Clean bed');
     expect(within(row).queryByRole('link', { name: 'Voron' })).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'Mark done' })).not.toBeInTheDocument();

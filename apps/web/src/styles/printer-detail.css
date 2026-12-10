@@ -94,6 +94,15 @@
     color var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease);
 }
+.ptab-count {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--raise2);
+  color: var(--ink2);
+  font-size: 11px;
+  line-height: 16px;
+}
 .ptab:hover {
   color: var(--ink);
 }
@@ -1370,21 +1379,31 @@ span.pd-camera {
 .mesh {
   --low: var(--chart-2);
   --high: var(--fault);
+  display: block;
   width: 100%;
-  max-width: 520px;
+  max-width: 460px;
   margin: 0 auto;
-  border-collapse: separate;
-  border-spacing: 2px;
-  table-layout: fixed;
+  container-type: inline-size;
+}
+/* laid out as a grid, so the cells stay square whatever the mesh's size */
+.mesh tbody {
+  display: grid;
+  gap: 2px;
+}
+.mesh tr {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 2px;
 }
 .mesh-cell {
+  display: grid;
+  place-items: center;
   aspect-ratio: 1;
   padding: 0;
   border-radius: 3px;
   background: color-mix(in oklab, var(--high) var(--share), var(--raise2));
   color: var(--ink2);
-  font-size: clamp(8px, calc(60cqw / var(--cols) / 4), 11px);
-  text-align: center;
+  font-size: clamp(8px, calc(100cqw / var(--cols) / 4.2), 11.5px);
   cursor: default;
 }
 .mesh-cell.mesh-low {

@@ -116,7 +116,10 @@
   --r-xl: 12px;
 
   --control-h: 32px;
-  --topbar-h: 56px;
+  /* the floating bar: its offset from the top, its height, and the room the page leaves for both */
+  --nc-top: 14px;
+  --nc-h: 58px;
+  --topbar-h: calc(var(--nc-top) + var(--nc-h));
 
   --dur: 160ms;
   --dur-slow: 240ms;

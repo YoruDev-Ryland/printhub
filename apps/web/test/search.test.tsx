@@ -133,7 +133,7 @@ describe('Search', () => {
   it('closes from its Cancel button and gives focus back', async () => {
     setup();
     const user = userEvent.setup();
-    const queue = await screen.findByRole('link', { name: 'Queue' });
+    const queue = await screen.findByRole('link', { name: 'Files' });
     queue.focus();
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Search' });
@@ -198,7 +198,7 @@ describe('Search', () => {
   it('opens with Ctrl+K and returns focus to where it was', async () => {
     setup();
     const user = userEvent.setup();
-    const queue = await screen.findByRole('link', { name: 'Queue' });
+    const queue = await screen.findByRole('link', { name: 'Files' });
     queue.focus();
     await user.keyboard('{Control>}k{/Control}');
     expect(await screen.findByRole('dialog', { name: 'Search' })).toBeInTheDocument();

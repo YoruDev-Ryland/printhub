@@ -11,6 +11,7 @@ import { BUSY_LABEL, usePrinterCommand } from '../lib/commands';
 import { driverLabel } from '../lib/fleet';
 import { usePrintersLive } from '../lib/fleet-live';
 import { canControlJob, isPreparing } from '../lib/jobs';
+import { useQueue } from '../lib/queue';
 import { useCurrentUser } from '../lib/session';
 
 /** What every printer tab gets from the page around it. */
@@ -129,10 +130,20 @@ function Tabs({ printer }: { printer: PrinterSummary }) {
   // Klipper printers only: the others offer no console or macros.
   const consoleTab = printer.driver === 'moonraker' && (can(printer.grant, 'console') || can(printer.grant, 'control'));
   const cls = ({ isActive }: { isActive: boolean }) => `ptab${isActive ? ' ptab-cur' : ''}`;
+  const queue = useQueue();
+  const queued = (queue.data ?? []).filter((e) => e.status !== 'rejected' && e.printer?.id === printer.id).length;
   return (
     <nav className="ptabs" aria-label="Printer sections">
       <NavLink to={base} end className={cls}>
         Overview
+      </NavLink>
+      <NavLink to={`${base}/queue`} className={cls} aria-label={queued > 0 ? `Queue, ${queued} waiting` : undefined}>
+        Queue
+        {queued > 0 && (
+          <span className="ptab-count num" aria-hidden="true">
+            {queued}
+          </span>
+        )}
       </NavLink>
       <NavLink to={`${base}/history`} className={cls}>
         History

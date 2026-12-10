@@ -293,19 +293,21 @@ function ListSkeleton() {
   );
 }
 
-export function Queue() {
-  // The shell owns the refetch-on-message callbacks; the page only reads the shared socket's state.
+/**
+ * The queue's rows: approvals first, then what is stuck, then what waits its turn. With `printerId` only that
+ * printer's entries show, plus those that may go to any printer.
+ */
+export function QueueList({ printerId }: { printerId?: string }) {
+  // The shell owns the refetch-on-message callbacks; this only reads the shared socket's state.
   const queue = useQueue();
   const live = useLiveSnapshots();
   const printers = useQuery({ queryKey: queryKeys.printers, queryFn: endpoints.printers });
   const actions = useQueueActions();
   const ctx: Ctx = { printers: printers.data ?? [], snapshots: live.snapshots, actions };
 
-  let body;
-  if (queue.isPending) {
-    body = <ListSkeleton />;
-  } else if (queue.isError) {
-    body = (
+  if (queue.isPending) return <ListSkeleton />;
+  if (queue.isError) {
+    return (
       <div className="panel panel-pad load-error">
         <FormError>{queue.error.message}</FormError>
         <button type="button" className="btn" onClick={() => void queue.refetch()}>
@@ -313,57 +315,65 @@ export function Queue() {
         </button>
       </div>
     );
-  } else {
-    const approvals = queue.data.filter(needsMyApproval);
-    const attention = queue.data.filter((e) => e.status === 'held' || e.status === 'rejected');
-    const waiting = queue.data.filter((e) => e.status === 'queued' && !needsMyApproval(e));
-    if (approvals.length + attention.length + waiting.length === 0) {
-      body = (
-        <EmptyState
-          title="Nothing in the queue."
-          action={
-            <Link to="/files" className="btn">
-              Go to Files
-            </Link>
-          }
-        >
-          Add a print from Files or a printer’s page.
-        </EmptyState>
-      );
-    } else {
-      body = (
-        <>
-          {approvals.length > 0 && (
-            <Section title="Needs your approval">
-              {approvals.map((e) => (
-                <ApprovalRow key={e.id} entry={e} ctx={ctx} />
-              ))}
-            </Section>
-          )}
-          {attention.length > 0 && (
-            <Section title="Needs attention">
-              {attention.map((e) => (
-                <AttentionRow key={e.id} entry={e} ctx={ctx} />
-              ))}
-            </Section>
-          )}
-          {waiting.length > 0 && (
-            <Section title="Waiting">
-              {waiting.map((e, i) => (
-                <WaitingRow key={e.id} entry={e} position={i + 1} ctx={ctx} />
-              ))}
-            </Section>
-          )}
-        </>
-      );
-    }
   }
-
+  const entries = printerId === undefined ? queue.data : queue.data.filter((e) => e.printer === null || e.printer.id === printerId);
+  const approvals = entries.filter(needsMyApproval);
+  const attention = entries.filter((e) => e.status === 'held' || e.status === 'rejected');
+  const waiting = entries.filter((e) => e.status === 'queued' && !needsMyApproval(e));
+  if (approvals.length + attention.length + waiting.length === 0) {
+    return (
+      <EmptyState
+        title={printerId === undefined ? 'Nothing in the queue.' : 'Nothing queued for this printer.'}
+        action={
+          <Link to="/files" className="btn">
+            Go to Files
+          </Link>
+        }
+      >
+        Pick a file and choose “Add to queue” to line a print up.
+      </EmptyState>
+    );
+  }
   return (
     <>
-      <h1 className="sr-only">Queue</h1>
+      {approvals.length > 0 && (
+        <Section title="Needs your approval">
+          {approvals.map((e) => (
+            <ApprovalRow key={e.id} entry={e} ctx={ctx} />
+          ))}
+        </Section>
+      )}
+      {attention.length > 0 && (
+        <Section title="Needs attention">
+          {attention.map((e) => (
+            <AttentionRow key={e.id} entry={e} ctx={ctx} />
+          ))}
+        </Section>
+      )}
+      {waiting.length > 0 && (
+        <Section title="Waiting">
+          {waiting.map((e, i) => (
+            <WaitingRow key={e.id} entry={e} position={i + 1} ctx={ctx} />
+          ))}
+        </Section>
+      )}
+    </>
+  );
+}
+
+/** Every printer's queue on one page. Not in the main navigation: each printer's page has its own Queue tab. */
+export function Queue() {
+  const live = useLiveSnapshots();
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Queue</h1>
+          <p className="page-lede">What is lined up across every printer. Each printer’s page has its own.</p>
+        </div>
+      </div>
       <LiveBanner status={live.status} />
-      {body}
+      <QueueList />
     </>
   );
 }

@@ -12,7 +12,7 @@ export function UpNext({ printerId }: { printerId: string }) {
     <section className="panel panel-pad" aria-label="Up next">
       <h2 className="pd-h2">
         Up next
-        <Link to="/queue" className="pd-h2-link">
+        <Link to={`/printers/${printerId}/queue`} className="pd-h2-link">
           Queue
         </Link>
       </h2>
@@ -35,7 +35,7 @@ export function UpNext({ printerId }: { printerId: string }) {
         </ol>
       )}
       {more > 0 && (
-        <Link to="/queue" className="pd-next-more">
+        <Link to={`/printers/${printerId}/queue`} className="pd-next-more">
           {more} more in the queue
         </Link>
       )}

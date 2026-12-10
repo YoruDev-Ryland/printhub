@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllGlobals());
 async function openAccountMenu() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: /account menu/i }));
-  return screen.findByRole('menu');
+  return screen.findByRole('group', { name: 'Account' });
 }
 
 describe('AppShell', () => {
@@ -18,10 +18,12 @@ describe('AppShell', () => {
     mockApi(signedIn(false));
     renderApp('/printers');
     const nav = await screen.findByRole('navigation', { name: /main/i });
-    for (const tab of ['Printers', 'Queue', 'Files', 'History', 'Stats', 'Maintenance']) {
+    for (const tab of ['Printers', 'Files', 'History', 'Stats', 'Maintenance']) {
       expect(within(nav).getByRole('link', { name: tab })).toBeInTheDocument();
     }
     expect(within(nav).getByRole('link', { name: 'Printers' })).toHaveAttribute('aria-current', 'page');
+    // The queue lives on each printer's page, not in the bar.
+    expect(within(nav).queryByRole('link', { name: 'Queue' })).not.toBeInTheDocument();
   });
 
   it('hides "People & access" for non-admins', async () => {
@@ -96,5 +98,54 @@ describe('AppShell', () => {
     await user.click(within(menu).getByText('Log out'));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/login'));
     expect(calls.some((c) => c.method === 'POST' && c.path === '/api/auth/logout')).toBe(true);
+  });
+});
+
+describe('The bar’s menus', () => {
+  it('the account menu switches the theme and closes with Escape, giving focus back', async () => {
+    mockApi(signedIn(false));
+    renderApp('/printers');
+    const user = userEvent.setup();
+    const trigger = await screen.findByRole('button', { name: /account menu/i });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await user.click(trigger);
+    const menu = await screen.findByRole('group', { name: 'Account' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await user.click(within(menu).getByRole('button', { name: 'Light' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(within(menu).getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(menu).getByRole('button', { name: 'Dark' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'Account' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('Menu lists every section and the account links, and closes when one is followed', async () => {
+    mockApi(signedIn(true));
+    const { router } = renderApp('/printers');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Menu' }));
+    const menu = await screen.findByRole('group', { name: 'Menu' });
+    const sections = within(menu).getByRole('navigation', { name: 'Sections' });
+    expect(within(sections).getAllByRole('link').map((a) => a.querySelector('b')?.textContent)).toEqual(['Printers', 'Files', 'History', 'Stats', 'Maintenance']);
+    expect(within(menu).getByRole('link', { name: 'People & access' })).toBeInTheDocument();
+    await user.click(within(sections).getByRole('link', { name: /Files/ }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/files'));
+    expect(screen.queryByRole('group', { name: 'Menu' })).not.toBeInTheDocument();
+  });
+
+  it('hovering Printers lists each printer with what it is doing and what is waiting on you', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('hover'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+    mockApi({ ...signedIn(true), 'GET /api/printers': () => ({ status: 200, body: [summary('p1', 'H2C'), summary('p2', 'Voron')] }) });
+    renderApp('/files');
+    const user = userEvent.setup();
+    const nav = await screen.findByRole('navigation', { name: /main/i });
+    await user.hover(within(nav).getByRole('link', { name: 'Printers' }));
+    const menu = await screen.findByRole('group', { name: 'Printers menu' });
+    expect(await within(menu).findByRole('link', { name: /H2C/ })).toHaveAttribute('href', '/printers/p1');
+    expect(within(menu).getByRole('link', { name: /Voron/ })).toHaveAttribute('href', '/printers/p2');
+    expect(within(menu).getByText('Nothing is waiting on you.')).toBeInTheDocument();
+    expect(within(menu).getByRole('link', { name: 'Nothing waiting' })).toHaveAttribute('href', '/queue');
+    expect(within(menu).getByRole('link', { name: 'Add or set up a printer' })).toBeInTheDocument();
   });
 });

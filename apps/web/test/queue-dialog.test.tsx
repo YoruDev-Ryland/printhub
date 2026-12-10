@@ -208,7 +208,7 @@ describe('Up next on the printer page', () => {
   it('caps at five and links to the queue for the rest', async () => {
     const panel = await renderDetail(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => forC5(id)));
     expect(await within(panel).findAllByRole('listitem')).toHaveLength(5);
-    expect(within(panel).getByRole('link', { name: '2 more in the queue' })).toHaveAttribute('href', '/queue');
+    expect(within(panel).getByRole('link', { name: '2 more in the queue' })).toHaveAttribute('href', '/printers/c5/queue');
   });
 
   it('says so when nothing is queued', async () => {

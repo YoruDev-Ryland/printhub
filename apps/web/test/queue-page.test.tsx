@@ -213,7 +213,7 @@ describe('Queue page', () => {
   it('shows the empty state with a link to Files', async () => {
     renderQueue([]);
     expect(await screen.findByRole('heading', { name: 'Nothing in the queue.' })).toBeInTheDocument();
-    expect(screen.getByText('Add a print from Files or a printer’s page.')).toBeInTheDocument();
+    expect(screen.getByText('Pick a file and choose “Add to queue” to line a print up.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to Files' })).toHaveAttribute('href', '/files');
   });
 
@@ -232,14 +232,44 @@ describe('Queue badge', () => {
     expect(queueBadgeCount([approvable, own('h', 'held', 'u1'), own('r', 'rejected', 'u1'), own('o', 'held', 'u2'), queueEntry('q')], 'u1')).toBe(3);
   });
 
-  it('shows on the Queue tab', async () => {
+  it('shows on Printers in the bar, where the queue is reached from', async () => {
     renderQueue([approvable]);
-    expect(await screen.findByRole('link', { name: 'Queue, 1 need you' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Printers, 1 need you' })).toBeInTheDocument();
   });
 
   it('is absent when nothing needs the caller', async () => {
     renderQueue([queueEntry('q')]);
     await row('q.gcode.3mf');
-    expect(screen.getByRole('link', { name: 'Queue' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Printers' })).toBeInTheDocument();
+  });
+});
+
+describe('Queue tab on a printer’s page', () => {
+  const printers = { 'GET /api/printers': () => ({ status: 200, body: [summary('p1', 'H2C'), summary('p2', 'Voron')] }) };
+
+  it('lists what waits for this printer or for any printer, not what waits for another, and counts it on the tab', async () => {
+    mockApi({
+      ...signedIn(false),
+      ...printers,
+      'GET /api/queue': () => ({
+        status: 200,
+        body: [
+          queueEntry('here'),
+          queueEntry('any', { printer: null, waiting: { code: 'any', printerId: null, message: 'Waiting for a compatible printer to be free' } }),
+          queueEntry('elsewhere', { printer: { id: 'p2', name: 'Voron' } }),
+        ],
+      }),
+    });
+    renderApp('/printers/p1/queue');
+    await row('here.gcode.3mf');
+    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['here.gcode.3mf', 'any.gcode.3mf']);
+    const tabs = screen.getByRole('navigation', { name: 'Printer sections' });
+    expect(within(tabs).getByRole('link', { name: 'Queue, 1 waiting' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('says so when nothing is queued for it', async () => {
+    mockApi({ ...signedIn(false), ...printers, 'GET /api/queue': () => ({ status: 200, body: [queueEntry('elsewhere', { printer: { id: 'p2', name: 'Voron' } })] }) });
+    renderApp('/printers/p1/queue');
+    expect(await screen.findByRole('heading', { name: 'Nothing queued for this printer.' })).toBeInTheDocument();
   });
 });

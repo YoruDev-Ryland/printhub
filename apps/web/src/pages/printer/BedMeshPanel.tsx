@@ -49,18 +49,19 @@ export function BedMeshPanel({ mesh }: { mesh: BedMesh }) {
           {signedMm(min)} to {signedMm(max)}
         </p>
       </div>
-      <table className="mesh" style={{ ['--cols' as string]: cols }} onMouseLeave={() => setAt(null)}>
-        <caption className="sr-only">
+      <table className="mesh" role="table" style={{ ['--cols' as string]: cols }} onMouseLeave={() => setAt(null)}>
+        <caption className="sr-only" role="caption">
           Height of each probed point in millimetres, back of the bed first, left to right. {rows} by {cols} points.
         </caption>
-        <tbody>
+        <tbody role="rowgroup">
           {order.map((r) => (
-            <tr key={r}>
+            <tr key={r} role="row">
               {mesh.points[r]!.map((v, c) => {
                 const share = Math.round((Math.abs(v) / extent) * 100);
                 return (
                   <td
                     key={c}
+                    role="cell"
                     className={`mesh-cell num${v < 0 ? ' mesh-low' : ''}${share > 55 ? ' mesh-strong' : ''}`}
                     style={{ ['--share' as string]: `${share}%` }}
                     tabIndex={0}
