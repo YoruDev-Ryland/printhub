@@ -178,6 +178,7 @@ export const endpoints = {
   /** The caller's own uploaded files, newest first. */
   files: () => api<FileSummary[]>('/api/files'),
   storage: () => api<StorageView>('/api/files/storage'),
+  renameFile: (fileId: string, name: string) => api<FileSummary>(`/api/files/${enc(fileId)}`, { method: 'PATCH', body: { name } }),
   deleteFile: (fileId: string) => api<null>(`/api/files/${enc(fileId)}`, { method: 'DELETE' }),
   /** The pre-print check of a file on a printer. `mapping` omitted = the server proposes one. */
   checkFile: (fileId: string, body: CheckRequest, signal?: AbortSignal) =>

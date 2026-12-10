@@ -362,6 +362,30 @@ describe('compatibility check route', () => {
     expect(noPlate.statusCode).toBe(400);
   });
 
+  it('the uploader or an admin renames a file; its ending stays, others are refused, and it is audited', async () => {
+    const { alice, bob } = await boot();
+    const f = (await upload(await buildP2sSinglePlate3mf(mkdir()), 'b.gcode.3mf', bob)).json();
+    const rename = (cookie: string, name: unknown) => app.inject({ method: 'PATCH', url: `/api/files/${f.id}`, headers: { cookie }, payload: { name } });
+    const ok = await rename(bob, '  Desk hook v2  ');
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ id: f.id, name: 'Desk hook v2.gcode.3mf', mine: true });
+    // Typing an ending, even another kind's, does not change what the file is.
+    expect((await rename(bob, 'hook.gcode')).json().name).toBe('hook.gcode.3mf');
+    expect((await rename(bob, '../../etc/passwd')).json().name).toBe('passwd.gcode.3mf');
+    expect((await rename(bob, '   ')).statusCode).toBe(400);
+    expect((await rename(bob, '.gcode.3mf')).statusCode).toBe(400);
+    expect((await rename(bob, 42)).statusCode).toBe(400);
+    // An admin may; a third member may not.
+    expect((await rename(alice, 'by admin')).json()).toMatchObject({ name: 'by admin.gcode.3mf', mine: false });
+    const mine = (await upload(await buildP2sSinglePlate3mf(mkdir()), 'a.gcode.3mf', alice)).json();
+    const refused = await app.inject({ method: 'PATCH', url: `/api/files/${mine.id}`, headers: { cookie: bob }, payload: { name: 'x' } });
+    expect(refused.statusCode).toBe(403);
+    expect(db.select().from(files).where(eq(files.id, mine.id)).get()!.name).toBe('a.gcode.3mf');
+    const audited = db.select().from(auditLog).where(eq(auditLog.action, 'file_renamed')).all();
+    expect(JSON.parse(audited[0]!.detailJson!)).toEqual({ fileId: f.id, from: 'b.gcode.3mf', to: 'Desk hook v2.gcode.3mf' });
+    expect(audited).toHaveLength(4);
+  });
+
   it('counts prints by what the file contains, whoever uploaded it, and adds up storage per person', async () => {
     const { alice, bob } = await boot();
     const dir = mkdir();

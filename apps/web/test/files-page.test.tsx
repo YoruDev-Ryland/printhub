@@ -443,4 +443,23 @@ describe('Files page: everyone’s uploads', () => {
     const key = within(strip).getAllByRole('listitem').map((li) => li.textContent);
     expect(key).toEqual(['sam2.00 GB · 30 files', 'robin1.00 GB · 18 files']);
   });
+
+  it('renames my file from its card, keeping what kind of file it is; someone else’s has no Rename', async () => {
+    const { calls } = renderFiles([mine, theirs], {
+      'PATCH /api/files/m1': () => ({ status: 200, body: { ...mine, name: 'Desk hook.gcode.3mf' } }),
+    });
+    const user = userEvent.setup();
+    expect(within(await card('Gear 10.gcode')).queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+    await user.click(within(await card('benchy.gcode.3mf')).getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename file' });
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+    expect(field).toHaveValue('benchy');
+    expect(dialog).toHaveTextContent('Stays a .gcode.3mf file.');
+    await user.clear(field);
+    expect(within(dialog).getByRole('button', { name: 'Rename' })).toBeDisabled();
+    await user.type(field, 'Desk hook{Enter}');
+    expect(await card('Desk hook.gcode.3mf')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Rename file' })).not.toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ name: 'Desk hook' });
+  });
 });

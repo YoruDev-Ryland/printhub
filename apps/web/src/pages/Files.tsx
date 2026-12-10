@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ToggleGroup } from 'radix-ui';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Dialog, ToggleGroup } from 'radix-ui';
 import type { FileSummary, StorageView } from '@printhub/shared';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
-import { FormError } from '../components/Field';
+import { Field, FormError } from '../components/Field';
 import { SlicedSwatches } from '../components/FilamentSwatches';
 import { ChevronDownIcon, UploadIcon } from '../components/Icons';
 import { UploadButton } from '../components/UploadButton';
 import { UploadProgress } from '../components/Uploads';
 import { fileThumbnailUrl } from '../lib/api';
-import { FILE_SORTS, NO_PRINTER_TO_UPLOAD, arrangeFiles, fileTotals, formatBytes, formatDuration, formatWeight, useCanUpload, useDeleteFile, useFiles, useStorage, usedFilaments, type FileScope, type FileSort } from '../lib/files';
+import { FILE_SORTS, NO_PRINTER_TO_UPLOAD, arrangeFiles, fileStem, fileTotals, formatBytes, formatDuration, formatWeight, useCanUpload, useDeleteFile, useFiles, useRenameFile, useStorage, usedFilaments, type FileScope, type FileSort } from '../lib/files';
 import { useStartPrint } from '../lib/start-print';
 import { useUploads, type Upload } from '../lib/uploads';
 
@@ -39,10 +39,36 @@ function Thumb({ file }: { file: FileSummary }) {
   );
 }
 
+/** The form inside the rename dialog; mounted per opening, so it always starts from the file's current name. */
+function RenameForm({ file, onDone }: { file: FileSummary; onDone: () => void }) {
+  const ending = file.name.slice(fileStem(file.name).length);
+  const [name, setName] = useState(fileStem(file.name));
+  const rename = useRenameFile();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (name.trim()) rename.mutate({ fileId: file.id, name }, { onSuccess: onDone });
+  };
+  return (
+    <form className="form dialog-body" onSubmit={submit} noValidate>
+      <Field label="Name" value={name} autoComplete="off" autoFocus maxLength={200} hint={ending ? `Stays a ${ending} file.` : undefined} onChange={(e) => setName(e.target.value)} />
+      {rename.isError && <FormError>{rename.error.message}</FormError>}
+      <div className="dialog-acts">
+        <Dialog.Close className="btn" type="button">
+          Cancel
+        </Dialog.Close>
+        <button type="submit" className="btn btn-primary" disabled={rename.isPending || !name.trim()} aria-busy={rename.isPending}>
+          Rename
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function FileCard({ file }: { file: FileSummary }) {
   const { openStartPrint } = useStartPrint();
   const del = useDeleteFile();
   const [confirming, setConfirming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const { meta } = file;
   const { seconds, grams } = fileTotals(meta);
   const plates = meta.plates.length;
@@ -77,6 +103,11 @@ function FileCard({ file }: { file: FileSummary }) {
             {uploadedOn(file.createdAt)}
           </span>
           {file.canDelete !== false && (
+            <button type="button" className="btn btn-sm btn-ghost fcard-rename" onClick={() => setRenaming(true)}>
+              Rename
+            </button>
+          )}
+          {file.canDelete !== false && (
             <button
               type="button"
               className="btn btn-sm btn-ghost"
@@ -92,6 +123,15 @@ function FileCard({ file }: { file: FileSummary }) {
           </button>
         </div>
       </div>
+      <Dialog.Root open={renaming} onOpenChange={setRenaming}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="dialog-overlay" />
+          <Dialog.Content className="dialog" aria-describedby={undefined}>
+            <Dialog.Title className="dialog-title">Rename file</Dialog.Title>
+            <RenameForm file={file} onDone={() => setRenaming(false)} />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

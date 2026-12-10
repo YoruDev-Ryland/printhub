@@ -115,7 +115,11 @@
 .fcard-foot .btn-ghost {
   color: var(--ink3);
 }
-.fcard-foot .btn-ghost:hover:not(:disabled) {
+.fcard-foot .fcard-rename:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--raise2);
+}
+.fcard-foot .btn-ghost:not(.fcard-rename):hover:not(:disabled) {
   color: var(--fault-ink);
   background: var(--fault-dim);
 }

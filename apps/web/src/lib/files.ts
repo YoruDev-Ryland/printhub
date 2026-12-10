@@ -127,6 +127,21 @@ export function useDeleteFile(): UseMutationResult<void, ApiError, string> {
   });
 }
 
+/** A file's name without the ending that says what it is: the part a rename changes. */
+export function fileStem(name: string): string {
+  return name.replace(/(\.gcode\.3mf|\.gcode|\.gco|\.g|\.3mf)$/i, '');
+}
+
+export function useRenameFile(): UseMutationResult<FileSummary, ApiError, { fileId: string; name: string }> {
+  const queryClient = useQueryClient();
+  return useMutation<FileSummary, ApiError, { fileId: string; name: string }>({
+    mutationFn: ({ fileId, name }) => endpoints.renameFile(fileId, name),
+    onSuccess: (file) => {
+      queryClient.setQueryData<FileSummary[]>(queryKeys.files, (old) => old?.map((f) => (f.id === file.id ? { ...f, name: file.name } : f)));
+    },
+  });
+}
+
 /** "1 h 2 min", "2 h", "45 min", "<1 min"; "—" when unknown. */
 export function formatDuration(s: number | null): string {
   if (s === null || !Number.isFinite(s)) return '—';

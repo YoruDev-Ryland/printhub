@@ -50,6 +50,20 @@ function displayName(raw: string | undefined): string {
 }
 
 const NOT_YOUR_FILE = 'Only the person who uploaded this file, or a site admin, can delete it';
+const NOT_YOURS_TO_RENAME = 'Only the person who uploaded this file, or a site admin, can rename it';
+/** The endings that say what a file is; a rename keeps the one the file came with. */
+const KIND_ENDING = /(\.gcode\.3mf|\.gcode|\.gco|\.g|\.3mf)$/i;
+const renameBody = z.object({ name: z.string().max(1000) }).strict();
+
+/** The name a rename gives: cleaned like an upload's, with the file's own ending kept whatever was typed. */
+export function renamed(current: string, wanted: string): string | null {
+  const ending = KIND_ENDING.exec(current)?.[0] ?? '';
+  const cleaned = displayName(wanted);
+  const stem = (KIND_ENDING.test(cleaned) ? cleaned.replace(KIND_ENDING, '') : cleaned).trim();
+  // displayName answers 'upload' for nothing at all; a rename to nothing is refused instead.
+  if (!stem || !wanted.trim()) return null;
+  return Array.from(stem).slice(0, MAX_NAME_CHARS - ending.length).join('') + ending;
+}
 
 const checkBody = z
   .object({
@@ -213,6 +227,23 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get<IdParams>('/api/files/:id', async (req) => summary(found(req.params.id), req.user!));
+
+  app.patch<IdParams>('/api/files/:id', async (req) => {
+    const body = parse(renameBody, req.body);
+    const row = found(req.params.id);
+    if (row.userId !== req.user!.id && !req.user!.isAdmin) throw new HttpError(403, NOT_YOURS_TO_RENAME);
+    const name = renamed(row.name, body.name);
+    if (!name) throw new HttpError(400, 'Give the file a name');
+    if (name !== row.name) {
+      db.transaction((tx) => {
+        tx.update(files).set({ name }).where(eq(files.id, row.id)).run();
+        audit(tx, { userId: req.user!.id, action: 'file_renamed', detail: { fileId: row.id, from: row.name.slice(0, 200), to: name.slice(0, 200) } });
+      });
+      // Queue rows show the file's name.
+      if (db.select({ id: queueEntries.id }).from(queueEntries).where(eq(queueEntries.fileId, row.id)).get()) app.bus.publish({ type: 'queueChanged' });
+    }
+    return summary({ ...row, name }, req.user!);
+  });
 
   app.delete<IdParams>('/api/files/:id', async (req, reply) => {
     const row = found(req.params.id);
