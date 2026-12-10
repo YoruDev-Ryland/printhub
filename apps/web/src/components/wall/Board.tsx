@@ -132,6 +132,9 @@ function CustomBoard({ ctx, edit }: { ctx: WidgetContext; edit?: BoardEdit }) {
     if (!edit || e.button !== 0 || !gridRef.current) return;
     e.preventDefault();
     e.stopPropagation();
+    // preventDefault (no text selection while dragging) also stops the click focusing the widget, and its keys
+    // (arrows, Delete) only work on the focused one
+    (e.currentTarget as HTMLElement).closest<HTMLElement>('.wcell')?.focus({ preventScroll: true });
     edit.onSelect(w.id);
     const rect = gridRef.current.getBoundingClientRect();
     const cw = rect.width / cols;

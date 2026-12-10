@@ -209,6 +209,17 @@ describe('arranging a board', () => {
     expect(screen.getByRole('group', { name: /^Clock/ })).toHaveAccessibleName('Clock, column 4, row 2, 9 wide, 3 tall');
   });
 
+  it('a clicked widget takes the keys: Delete removes it', async () => {
+    const { user } = await open('/wall/b1/edit', [board('b1', 'Shop', { layout: 'custom', widgets: [w('a', 'clock', 0, 0, 2, 2), w('b', 'today', 2, 0, 2, 2)] })]);
+    const today = await screen.findByRole('group', { name: /^Today/ });
+    fireEvent.pointerDown(today, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window);
+    expect(today).toHaveFocus();
+    await user.keyboard('{Delete}');
+    expect(screen.queryByRole('group', { name: /^Today/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /^Clock/ })).toBeInTheDocument();
+  });
+
   it('adds a widget where there is room and says when there is none', async () => {
     const { user } = await open('/wall/b1/edit', [board('b1', 'Shop', { layout: 'custom', cols: 2, rows: 2, widgets: [w('a', 'clock', 0, 0, 2, 1)] })]);
     await user.click(await screen.findByRole('button', { name: /^Printer/ }));
