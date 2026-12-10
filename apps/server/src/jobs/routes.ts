@@ -38,7 +38,7 @@ export async function jobRoutes(app: FastifyInstance): Promise<void> {
     if (!printer) throw new HttpError(404, 'Printer not found');
     // A non-owner's print on such a printer goes through the queue, where an owner approves it.
     if (printer.requireApproval && grant.role !== 'owner') throw new HttpError(409, NEEDS_APPROVAL);
-    const file = db.select().from(files).where(and(eq(files.id, body.fileId), eq(files.userId, me.id))).get();
+    const file = db.select().from(files).where(eq(files.id, body.fileId)).get();
     if (!file) throw new HttpError(404, 'File not found');
 
     const meta = JSON.parse(file.metaJson) as SlicedFileMeta;

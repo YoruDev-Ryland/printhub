@@ -112,7 +112,7 @@ export async function queueRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/queue', async (req, reply) => {
     const me = req.user!;
     const body = parse(EnqueueBodySchema, req.body);
-    const file = db.select().from(files).where(and(eq(files.id, body.fileId), eq(files.userId, me.id))).get();
+    const file = db.select().from(files).where(eq(files.id, body.fileId)).get();
     if (!file) throw new HttpError(404, 'File not found');
     const meta = JSON.parse(file.metaJson) as SlicedFileMeta;
     if (!meta.plates.some((p) => p.index === body.plate)) throw new HttpError(400, NO_PLATE);

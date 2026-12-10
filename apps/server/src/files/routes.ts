@@ -1,17 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, rmSync } from 'node:fs';
+import { createReadStream, existsSync, rmSync, statfsSync } from 'node:fs';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import fastifyMultipart from '@fastify/multipart';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { can, type CheckResult, type FileKind, type FileSummary, type SlicedFileMeta } from '@printhub/shared';
+import { can, type CheckResult, type FileKind, type FileSummary, type SlicedFileMeta, type StorageView } from '@printhub/shared';
 import { offlineSnapshot } from '@printhub/drivers';
 import { audit } from '../audit/log.js';
 import { requireUser } from '../auth/guard.js';
 import { parse } from '../auth/routes.js';
-import { files, jobs, printers, queueEntries } from '../db/schema.js';
+import { files, jobs, printers, queueEntries, users } from '../db/schema.js';
 import { HttpError } from '../http-error.js';
 import { canPrintSomewhere, grantFor } from '../printers/access.js';
 import { checkPrint } from './compat.js';
@@ -49,13 +49,7 @@ function displayName(raw: string | undefined): string {
   return Array.from(clean).slice(0, MAX_NAME_CHARS).join('') || 'upload';
 }
 
-const summary = (r: FileRow): FileSummary => ({
-  id: r.id,
-  name: r.name,
-  sizeBytes: r.sizeBytes,
-  createdAt: r.createdAt,
-  meta: JSON.parse(r.metaJson) as SlicedFileMeta,
-});
+const NOT_YOUR_FILE = 'Only the person who uploaded this file, or a site admin, can delete it';
 
 const checkBody = z
   .object({
@@ -79,11 +73,38 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
     limits: { fileSize: config.maxUploadBytes, files: 1, fields: 4, parts: 8 },
   });
 
-  const owned = (id: string, userId: string): FileRow => {
-    const row = db.select().from(files).where(and(eq(files.id, id), eq(files.userId, userId))).get();
+  /** Every member sees every upload: being invited to the site is the permission. */
+  const found = (id: string): FileRow => {
+    const row = db.select().from(files).where(eq(files.id, id)).get();
     if (!row) throw new HttpError(404, 'File not found');
     return row;
   };
+
+  /** Prints started per file content: the same file uploaded twice, or by two people, is one thing printed. */
+  const printsBySha = (sha?: string): Map<string, { count: number; last: number | null }> => {
+    const rows = db
+      .select({ sha: files.sha256, count: sql<number>`count(*)`, last: sql<number | null>`max(${jobs.startedAt})` })
+      .from(jobs)
+      .innerJoin(files, eq(jobs.fileId, files.id))
+      .where(sha === undefined ? isNotNull(jobs.startedAt) : and(isNotNull(jobs.startedAt), eq(files.sha256, sha)))
+      .groupBy(files.sha256)
+      .all();
+    return new Map(rows.map((r) => [r.sha, { count: r.count, last: r.last }]));
+  };
+  const usernames = (): Map<string, string> => new Map(db.select({ id: users.id, username: users.username }).from(users).all().map((u) => [u.id, u.username]));
+
+  const summary = (r: FileRow, me: { id: string; isAdmin: boolean }, names = usernames(), prints = printsBySha(r.sha256)): FileSummary => ({
+    id: r.id,
+    name: r.name,
+    sizeBytes: r.sizeBytes,
+    createdAt: r.createdAt,
+    meta: JSON.parse(r.metaJson) as SlicedFileMeta,
+    owner: { id: r.userId, username: names.get(r.userId) ?? 'Someone' },
+    mine: r.userId === me.id,
+    canDelete: r.userId === me.id || me.isAdmin,
+    printCount: prints.get(r.sha256)?.count ?? 0,
+    lastPrintedAt: prints.get(r.sha256)?.last ?? null,
+  });
 
   // Only someone who can print somewhere may upload, checked before the body is read.
   const mayUpload = async (req: FastifyRequest): Promise<void> => {
@@ -143,7 +164,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
         tx.insert(files).values(row).run();
         audit(tx, { userId: user.id, action: 'file_uploaded', detail: { fileId: id, sizeBytes: size } });
       });
-      return reply.code(201).send(summary(row));
+      return reply.code(201).send(summary(row, req.user!));
     } catch (err) {
       if (temp) rmSync(temp, { force: true });
       removeFile(dataDir, id);
@@ -156,14 +177,46 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/files', async (req) => {
-    const rows = db.select().from(files).where(eq(files.userId, req.user!.id)).orderBy(desc(files.createdAt)).all();
-    return rows.map(summary);
+    const rows = db.select().from(files).orderBy(desc(files.createdAt)).all();
+    const names = usernames();
+    const prints = printsBySha();
+    return rows.map((r) => summary(r, req.user!, names, prints));
   });
 
-  app.get<IdParams>('/api/files/:id', async (req) => summary(owned(req.params.id, req.user!.id)));
+  app.get('/api/files/storage', async (): Promise<StorageView> => {
+    const perUser = db
+      .select({ userId: files.userId, bytes: sql<number>`coalesce(sum(${files.sizeBytes}), 0)`, count: sql<number>`count(*)` })
+      .from(files)
+      .groupBy(files.userId)
+      .all();
+    const names = usernames();
+    const lapses = db
+      .select({ bytes: sql<number>`coalesce(sum(${jobs.timelapseBytes}), 0)`, count: sql<number>`count(*)` })
+      .from(jobs)
+      .where(isNotNull(jobs.timelapseBytes))
+      .get()!;
+    let disk: StorageView['disk'] = null;
+    try {
+      const fsStat = statfsSync(dataDir);
+      disk = { freeBytes: fsStat.bavail * fsStat.bsize, totalBytes: fsStat.blocks * fsStat.bsize };
+    } catch {
+      // Not every platform or mount answers; the page then shows only what Printhub itself uses.
+    }
+    return {
+      files: { bytes: perUser.reduce((n, u) => n + u.bytes, 0), count: perUser.reduce((n, u) => n + u.count, 0) },
+      timelapses: { bytes: lapses.bytes, count: lapses.count },
+      byUser: perUser
+        .map((u) => ({ userId: u.userId, username: names.get(u.userId) ?? 'Someone', bytes: u.bytes, count: u.count }))
+        .sort((a, b) => b.bytes - a.bytes),
+      disk,
+    };
+  });
+
+  app.get<IdParams>('/api/files/:id', async (req) => summary(found(req.params.id), req.user!));
 
   app.delete<IdParams>('/api/files/:id', async (req, reply) => {
-    const row = owned(req.params.id, req.user!.id);
+    const row = found(req.params.id);
+    if (row.userId !== req.user!.id && !req.user!.isAdmin) throw new HttpError(403, NOT_YOUR_FILE);
     const sending = db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.fileId, row.id), eq(jobs.status, 'sending'))).get();
     if (sending) throw new HttpError(409, BEING_SENT);
     if (fileInQueue(db, row.id)) throw new HttpError(409, FILE_IN_QUEUE);
@@ -182,7 +235,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
   app.post<IdParams>('/api/files/:id/check', async (req): Promise<CheckResult> => {
     const me = req.user!;
     const body = parse(checkBody, req.body);
-    const row = owned(req.params.id, me.id);
+    const row = found(req.params.id);
     // Printing needs 'print'; anything less looks the same as no printer at all.
     const grant = grantFor(db, body.printerId, me.id);
     const printer = db.select().from(printers).where(eq(printers.id, body.printerId)).get();
@@ -205,7 +258,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get<IdParams>('/api/files/:id/thumbnail', async (req, reply) => {
-    const row = owned(req.params.id, req.user!.id);
+    const row = found(req.params.id);
     const { plate } = parse(thumbQuery, req.query);
     const type = (JSON.parse(row.metaJson) as SlicedFileMeta).plates.find((p) => p.index === plate)?.thumbnail;
     if (!type) throw new HttpError(404, 'No thumbnail');

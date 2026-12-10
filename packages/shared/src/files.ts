@@ -48,6 +48,26 @@ export interface FileSummary {
   sizeBytes: number;
   createdAt: number;
   meta: SlicedFileMeta;
+  /** Who uploaded it; null when the list is older than shared files. */
+  owner?: { id: string; username: string };
+  /** The caller uploaded it. */
+  mine?: boolean;
+  /** The caller may delete it: their own file, or any file for a site admin. */
+  canDelete?: boolean;
+  /** How many prints of this exact file (by content, whoever uploaded it) Printhub has started. */
+  printCount?: number;
+  /** Epoch ms of the latest of those prints. */
+  lastPrintedAt?: number | null;
+}
+
+/** What `GET /api/files/storage` answers: how much room uploads and timelapses take on the Printhub server. */
+export interface StorageView {
+  files: { bytes: number; count: number };
+  timelapses: { bytes: number; count: number };
+  /** Uploads per person, largest first. */
+  byUser: { userId: string; username: string; bytes: number; count: number }[];
+  /** The disk Printhub keeps its data on; null when the server cannot tell. */
+  disk: { freeBytes: number; totalBytes: number } | null;
 }
 
 export const CompatIssueSchema = z.object({ code: z.string(), message: z.string() });

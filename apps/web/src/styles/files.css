@@ -281,3 +281,111 @@
     align-items: flex-start;
   }
 }
+
+/* ---------- what the uploads take on the server ---------- */
+.fstore {
+  margin-bottom: var(--s4);
+}
+.fstore-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s4);
+}
+.fstore-total {
+  color: var(--ink2);
+  font-size: 13px;
+}
+.fstore-total b {
+  margin-right: 4px;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.fstore-facts {
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+.fstore-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: var(--s3);
+}
+.fstore-seg {
+  min-width: 4px;
+  border-radius: 2px;
+}
+.fstore-seg:first-child {
+  border-radius: 4px 2px 2px 4px;
+}
+.fstore-seg:last-child {
+  border-radius: 2px 4px 4px 2px;
+}
+.fstore-c0 {
+  background: var(--ink4);
+}
+.fstore-c1 {
+  background: var(--chart-1);
+}
+.fstore-c2 {
+  background: var(--chart-2);
+}
+.fstore-c3 {
+  background: var(--chart-3);
+}
+.fstore-c4 {
+  background: var(--chart-4);
+}
+.fstore-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--s5);
+  margin-top: var(--s3);
+  list-style: none;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.fstore-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fstore-key span {
+  color: var(--ink3);
+}
+.fstore-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+/* ---------- search, whose files, sort ---------- */
+.fbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.fbar-search {
+  flex: 1 1 220px;
+  max-width: 340px;
+  height: 30px;
+}
+.fbar-count {
+  margin-left: auto;
+  color: var(--ink3);
+  font-size: 12.5px;
+}
+.fcard-prints {
+  color: var(--ink2);
+  font-size: 12px;
+}
+.fcard-date b {
+  margin-right: 6px;
+  color: var(--ink2);
+  font-weight: 500;
+}

@@ -175,11 +175,10 @@ describe('POST /api/printers/:id/print', () => {
     expect(list.json()[0].activeJob).toMatchObject({ id: job.id, status: 'printing' });
   });
 
-  it("an admin starting another user's file gets 404", async () => {
-    const { alice, bob } = await boot();
+  it("a file that does not exist is 404, and nothing starts", async () => {
+    const { alice } = await boot();
     const pid = await printer(alice, { profile: 'p2s' }, 'operator');
-    const fileId = await upload(cleanP2sGcode(), 'clean.gcode', bob);
-    const res = await print(alice, pid, { fileId, plate: 1 });
+    const res = await print(alice, pid, { fileId: 'nope', plate: 1 });
     expect(res.statusCode).toBe(404);
     expect(res.json().error).toBe('File not found');
     expect(db.select().from(jobs).all()).toEqual([]);
@@ -394,13 +393,14 @@ describe('POST /api/printers/:id/print', () => {
     expect(logged).toHaveBeenCalled();
   });
 
-  it("starting someone else's file is 404", async () => {
+  it("someone else's file can be printed by anyone who may print on the printer; the job is theirs", async () => {
     const { alice, bob } = await boot();
     const pid = await printer(alice, { profile: 'p2s' }, 'operator');
     const fileId = await upload(cleanP2sGcode(), 'clean.gcode', alice);
     const res = await print(bob, pid, { fileId, plate: 1 });
-    expect(res.statusCode).toBe(404);
-    expect(db.select().from(jobs).all()).toEqual([]);
+    expect(res.statusCode).toBe(202);
+    expect(db.select().from(jobs).all().map((j) => j.fileId)).toEqual([fileId]);
+    expect(db.select().from(jobs).get()!.userId).not.toBeNull();
   });
 
   it('needs print on the printer: a viewer is 403, a stranger 404', async () => {

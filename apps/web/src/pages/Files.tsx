@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import type { FileSummary } from '@printhub/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ToggleGroup } from 'radix-ui';
+import type { FileSummary, StorageView } from '@printhub/shared';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { FormError } from '../components/Field';
 import { SlicedSwatches } from '../components/FilamentSwatches';
-import { UploadIcon } from '../components/Icons';
+import { ChevronDownIcon, UploadIcon } from '../components/Icons';
 import { UploadButton } from '../components/UploadButton';
 import { UploadProgress } from '../components/Uploads';
 import { fileThumbnailUrl } from '../lib/api';
-import { NO_PRINTER_TO_UPLOAD, fileTotals, formatDuration, formatWeight, useCanUpload, useDeleteFile, useFiles, usedFilaments } from '../lib/files';
+import { FILE_SORTS, NO_PRINTER_TO_UPLOAD, arrangeFiles, fileTotals, formatBytes, formatDuration, formatWeight, useCanUpload, useDeleteFile, useFiles, useStorage, usedFilaments, type FileScope, type FileSort } from '../lib/files';
 import { useStartPrint } from '../lib/start-print';
 import { useUploads, type Upload } from '../lib/uploads';
 
@@ -63,19 +64,29 @@ function FileCard({ file }: { file: FileSummary }) {
         <div className="fcard-row">
           <SlicedSwatches filaments={usedFilaments(meta)} />
           {plates > 1 && <span className="chip chip-flat">{plates} plates</span>}
+          {(file.printCount ?? 0) > 0 && (
+            <span className="fcard-prints num" title={file.lastPrintedAt ? `Last printed ${uploadedOn(file.lastPrintedAt)}` : undefined}>
+              Printed {file.printCount === 1 ? 'once' : `${file.printCount} times`}
+            </span>
+          )}
         </div>
         {del.error && <FormError>{del.error.message}</FormError>}
         <div className="fcard-foot">
-          <span className="fcard-date">{uploadedOn(file.createdAt)}</span>
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            onClick={() => setConfirming(true)}
-            disabled={del.isPending}
-            aria-busy={del.isPending}
-          >
-            {del.isPending ? 'Deleting…' : 'Delete'}
-          </button>
+          <span className="fcard-date">
+            {file.owner && file.mine === false && <b>{file.owner.username}</b>}
+            {uploadedOn(file.createdAt)}
+          </span>
+          {file.canDelete !== false && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => setConfirming(true)}
+              disabled={del.isPending}
+              aria-busy={del.isPending}
+            >
+              {del.isPending ? 'Deleting…' : 'Delete'}
+            </button>
+          )}
           <button type="button" className="btn btn-sm" onClick={() => openStartPrint(file.id)}>
             Print…
           </button>
@@ -85,7 +96,11 @@ function FileCard({ file }: { file: FileSummary }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={`Delete ${file.name}?`}
-        description="It is removed from Printhub for good. Prints already running keep going."
+        description={
+          file.mine === false && file.owner
+            ? `${file.owner.username} uploaded this. It is removed from Printhub for good, for everyone. Prints already running keep going.`
+            : 'It is removed from Printhub for good, for everyone. Prints already running keep going.'
+        }
         confirmLabel="Delete file"
         onConfirm={() => del.mutate(file.id)}
       />
@@ -174,17 +189,71 @@ function GridSkeleton() {
   );
 }
 
+/** Person colours in a fixed order; a fifth person and beyond share the neutral "Others". */
+const SHARE_SLOTS = 4;
+
+/** What uploads take on the server: the total, each person's share of it, and what else the disk holds. */
+function StorageStrip({ storage }: { storage: StorageView }) {
+  const total = storage.files.bytes;
+  const top = storage.byUser.slice(0, SHARE_SLOTS);
+  const rest = storage.byUser.slice(SHARE_SLOTS);
+  const parts = [
+    ...top.map((u, i) => ({ key: u.userId, label: u.username, bytes: u.bytes, count: u.count, slot: i + 1 })),
+    ...(rest.length > 0 ? [{ key: 'others', label: `${rest.length} others`, bytes: rest.reduce((n, u) => n + u.bytes, 0), count: rest.reduce((n, u) => n + u.count, 0), slot: 0 }] : []),
+  ];
+  const facts = [
+    storage.timelapses.count > 0 ? `Timelapses take another ${formatBytes(storage.timelapses.bytes)}` : null,
+    storage.disk ? `${formatBytes(storage.disk.freeBytes)} free on the server` : null,
+  ].filter(Boolean);
+  return (
+    <section className="panel panel-pad fstore" aria-label="Storage">
+      <div className="fstore-head">
+        <p className="fstore-total">
+          <b className="num">{formatBytes(total)}</b> in {storage.files.count} {storage.files.count === 1 ? 'file' : 'files'}
+        </p>
+        {facts.length > 0 && <p className="fstore-facts num">{facts.join(' · ')}</p>}
+      </div>
+      {total > 0 && parts.length > 1 && (
+        <>
+          <div className="fstore-bar" aria-hidden="true">
+            {parts.map((p) => (
+              <i key={p.key} className={`fstore-seg fstore-c${p.slot}`} style={{ flexGrow: p.bytes }} title={`${p.label}: ${formatBytes(p.bytes)}`} />
+            ))}
+          </div>
+          <ul className="fstore-key">
+            {parts.map((p) => (
+              <li key={p.key}>
+                <i className={`fstore-dot fstore-c${p.slot}`} aria-hidden="true" />
+                {p.label}
+                <span className="num">
+                  {formatBytes(p.bytes)} · {p.count} {p.count === 1 ? 'file' : 'files'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Files() {
   const files = useFiles();
+  const storage = useStorage();
   const { uploads, start } = useUploads();
   const canUpload = useCanUpload();
   const dragging = useFileDrop(start, canUpload);
+  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<FileScope>('everyone');
+  const [sort, setSort] = useState<FileSort>('newest');
+  const shown = useMemo(() => arrangeFiles(files.data ?? [], { query, scope, sort }), [files.data, query, scope, sort]);
+  const narrowed = query.trim() !== '' || scope === 'mine';
 
   const head = (
     <div className="page-head files-head">
       <div>
         <h1 className="sr-only">Files</h1>
-        <p className="page-lede">Sliced files you uploaded. Only you can see and print them.</p>
+        <p className="page-lede">Every sliced file uploaded to Printhub. Anyone here can print any of them.</p>
       </div>
       {canUpload && (
         <UploadButton label="Upload files" multiple onFiles={(f) => start(f)}>
@@ -230,12 +299,52 @@ export function Files() {
     );
   } else {
     body = (
-      <div className="fgrid">
-        {uploadCards}
-        {files.data.map((f) => (
-          <FileCard key={f.id} file={f} />
-        ))}
-      </div>
+      <>
+        {storage.data && files.data.length > 0 && <StorageStrip storage={storage.data} />}
+        <div className="fbar" role="search">
+          <input
+            type="search"
+            className="input fbar-search"
+            placeholder="Search by name or person"
+            aria-label="Search files"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <ToggleGroup.Root type="single" className="seg" aria-label="Whose files" value={scope} onValueChange={(v) => v && setScope(v as FileScope)}>
+            <ToggleGroup.Item value="everyone" className="seg-item">
+              Everyone
+            </ToggleGroup.Item>
+            <ToggleGroup.Item value="mine" className="seg-item">
+              Mine
+            </ToggleGroup.Item>
+          </ToggleGroup.Root>
+<span className="select-wrap fbar-sort">
+          <select className="select" aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as FileSort)}>
+            {FILE_SORTS.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+            <ChevronDownIcon size={14} />
+          </span>
+          <span className="fbar-count num" aria-live="polite">
+            {narrowed ? `${shown.length} of ${files.data.length}` : files.data.length} {files.data.length === 1 ? 'file' : 'files'}
+          </span>
+        </div>
+        {shown.length === 0 && uploads.length === 0 ? (
+          <EmptyState title="Nothing matches.">
+            {scope === 'mine' && query.trim() === '' ? 'You haven’t uploaded anything yet.' : 'Try fewer words, or look in everyone’s files.'}
+          </EmptyState>
+        ) : (
+          <div className="fgrid">
+            {uploadCards}
+            {shown.map((f) => (
+              <FileCard key={f.id} file={f} />
+            ))}
+          </div>
+        )}
+      </>
     );
   }
 

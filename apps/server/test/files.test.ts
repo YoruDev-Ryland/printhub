@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { auditLog, files, users } from '../src/db/schema.js';
+import type { FileSummary } from '@printhub/shared';
+import { auditLog, files, jobs, users } from '../src/db/schema.js';
 import type { Db } from '../src/db/client.js';
 import { fileDir, storeIo, sweepTemp } from '../src/files/store.js';
 import { testApp } from './helpers.js';
@@ -127,19 +128,23 @@ describe('file library', () => {
     expect(fileDirs()).toEqual([]);
   });
 
-  it("another user can't see, fetch the thumbnail of, or delete my file", async () => {
+  it('every member sees my file with my name on it and how often it was printed, but only I or an admin can delete it', async () => {
     const { alice, bob } = await boot();
-    const f = (await upload(await buildP2sSinglePlate3mf(mkdir()), 'a.gcode.3mf', alice)).json();
-    for (const [method, url] of [
-      ['GET', `/api/files/${f.id}`],
-      ['GET', `/api/files/${f.id}/thumbnail?plate=1`],
-      ['DELETE', `/api/files/${f.id}`],
-    ] as const) {
-      expect((await app.inject({ method, url, headers: { cookie: bob } })).statusCode).toBe(404);
-    }
-    const list = await app.inject({ method: 'GET', url: '/api/files', headers: { cookie: bob } });
-    expect(list.json()).toEqual([]);
-    expect(existsSync(fileDir(dataDir, f.id))).toBe(true);
+    const f = (await upload(await buildP2sSinglePlate3mf(mkdir()), 'b.gcode.3mf', bob)).json();
+    expect(f).toMatchObject({ owner: { username: 'bob' }, mine: true, canDelete: true, printCount: 0, lastPrintedAt: null });
+    const mine = (await upload(await buildP2sSinglePlate3mf(mkdir()), 'a.gcode.3mf', alice)).json();
+    expect((await app.inject({ method: 'GET', url: `/api/files/${mine.id}/thumbnail?plate=1`, headers: { cookie: bob } })).statusCode).toBe(200);
+    const list = (await app.inject({ method: 'GET', url: '/api/files', headers: { cookie: bob } })).json() as FileSummary[];
+    expect(list.map((x) => [x.name, x.owner?.username, x.mine, x.canDelete])).toEqual([
+      ['a.gcode.3mf', 'alice', false, false],
+      ['b.gcode.3mf', 'bob', true, true],
+    ]);
+    const refused = await app.inject({ method: 'DELETE', url: `/api/files/${mine.id}`, headers: { cookie: bob } });
+    expect(refused.statusCode).toBe(403);
+    expect(existsSync(fileDir(dataDir, mine.id))).toBe(true);
+    // A site admin sees it as deletable, and can.
+    expect((await app.inject({ method: 'GET', url: `/api/files/${f.id}`, headers: { cookie: alice } })).json()).toMatchObject({ mine: false, canDelete: true });
+    expect((await app.inject({ method: 'DELETE', url: `/api/files/${f.id}`, headers: { cookie: alice } })).statusCode).toBe(204);
   });
 
   it('a file over the limit gives 413 and leaves no temp file', async () => {
@@ -274,19 +279,6 @@ describe('file library', () => {
     expect(existsSync(join(dataDir, 'files', '.tmp'))).toBe(false);
   });
 
-  it("a site admin gets 404 on another user's file", async () => {
-    const { alice, bob } = await boot();
-    const f = (await upload(await buildP2sSinglePlate3mf(mkdir()), 'b.gcode.3mf', bob)).json();
-    for (const [method, url] of [
-      ['GET', `/api/files/${f.id}`],
-      ['GET', `/api/files/${f.id}/thumbnail?plate=1`],
-      ['DELETE', `/api/files/${f.id}`],
-    ] as const) {
-      expect((await app.inject({ method, url, headers: { cookie: alice } })).statusCode).toBe(404);
-    }
-    expect(existsSync(fileDir(dataDir, f.id))).toBe(true);
-  });
-
   it('uploading needs print on at least one printer; listing and deleting my files does not', async () => {
     const { alice, bob, homeId } = await boot();
     const f = (await upload(await buildP2sSinglePlate3mf(mkdir()), 'b.gcode.3mf', bob)).json();
@@ -370,14 +362,34 @@ describe('compatibility check route', () => {
     expect(noPlate.statusCode).toBe(400);
   });
 
+  it('counts prints by what the file contains, whoever uploaded it, and adds up storage per person', async () => {
+    const { alice, bob } = await boot();
+    const dir = mkdir();
+    const a = (await upload(await buildP2sSinglePlate3mf(dir), 'a.gcode.3mf', alice)).json();
+    const b = (await upload(await buildP2sSinglePlate3mf(dir), 'same.gcode.3mf', bob)).json();
+    const pid = await printer(alice, ids().alice);
+    const job = (n: number, fileId: string, startedAt: number | null) =>
+      db.insert(jobs).values({ id: `j${n}`, printerId: pid, fileId, fileName: 'x', plate: 1, userId: ids().alice, status: startedAt ? 'finished' : 'cancelled', createdAt: 1, startedAt, endedAt: 9 }).run();
+    job(1, a.id, 1000);
+    job(2, b.id, 5000);
+    job(3, a.id, null);
+    const list = (await app.inject({ method: 'GET', url: '/api/files', headers: { cookie: bob } })).json() as FileSummary[];
+    expect(list.map((x) => [x.printCount, x.lastPrintedAt])).toEqual([[2, 5000], [2, 5000]]);
+    const storage = (await app.inject({ method: 'GET', url: '/api/files/storage', headers: { cookie: bob } })).json();
+    expect(storage.files).toEqual({ bytes: a.sizeBytes + b.sizeBytes, count: 2 });
+    expect(storage.byUser.map((u: { username: string; count: number }) => [u.username, u.count]).sort()).toEqual([['alice', 1], ['bob', 1]]);
+    expect(storage.timelapses).toEqual({ bytes: 0, count: 0 });
+    expect(storage.disk === null || storage.disk.totalBytes >= storage.disk.freeBytes).toBe(true);
+  });
+
   it('check on a printer I can only view is 404', async () => {
     const { alice, bob } = await boot();
     const pid = await printer(alice, ids().alice);
     expect((await grant(alice, pid, ids().bob, 'viewer')).statusCode).toBe(204);
     const f = (await upload(await buildP2sSinglePlate3mf(mkdir()), 'b.gcode.3mf', bob)).json();
     expect((await check(bob, f.id, { printerId: pid, plate: 1 })).statusCode).toBe(404);
-    // Someone else's file is 404 too, even on a printer I own.
-    expect((await check(alice, f.id, { printerId: pid, plate: 1 })).statusCode).toBe(404);
+    // Someone else's file can be checked on a printer I may print on.
+    expect((await check(alice, f.id, { printerId: pid, plate: 1 })).statusCode).toBe(200);
     // Operators can print.
     await grant(alice, pid, ids().bob, 'operator');
     const ok = await check(bob, f.id, { printerId: pid, plate: 1 });

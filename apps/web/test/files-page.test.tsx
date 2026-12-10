@@ -375,3 +375,72 @@ describe('"Upload & print" in the top bar', () => {
     expect(openStartPrint).not.toHaveBeenCalled();
   });
 });
+
+describe('Files page: everyone’s uploads', () => {
+  const at = (day: number) => Date.UTC(2026, 11, day);
+  const mine = fileSummary('m1', 'benchy.gcode.3mf', { createdAt: at(1), mine: true, canDelete: true, owner: { id: 'u1', username: 'robin' }, printCount: 1, lastPrintedAt: at(2) });
+  const theirs = fileSummary('t1', 'Gear 10.gcode', { createdAt: at(5), sizeBytes: 9_000_000, mine: false, canDelete: false, owner: { id: 'u2', username: 'sam' }, printCount: 4, lastPrintedAt: at(6) });
+  const other = fileSummary('t2', 'gear 2.gcode', { createdAt: at(3), mine: false, canDelete: false, owner: { id: 'u2', username: 'sam' }, printCount: 0, lastPrintedAt: null });
+  const names = () => screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'));
+
+  it('shows who uploaded a file and how often it was printed; someone else’s can be printed but not deleted', async () => {
+    renderFiles([theirs, mine, other]);
+    const a = await card('Gear 10.gcode');
+    expect(a).toHaveTextContent('sam');
+    expect(a).toHaveTextContent('Printed 4 times');
+    expect(within(a).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    await userEvent.click(within(a).getByRole('button', { name: 'Print…' }));
+    expect(openStartPrint).toHaveBeenCalledWith('t1');
+    const b = await card('benchy.gcode.3mf');
+    expect(b).toHaveTextContent('Printed once');
+    expect(b).not.toHaveTextContent('robin');
+    expect(within(b).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    expect(await card('gear 2.gcode')).not.toHaveTextContent('Printed');
+  });
+
+  it('searches by name or person, narrows to mine, and sorts', async () => {
+    renderFiles([theirs, other, mine]);
+    await card('Gear 10.gcode');
+    const user = userEvent.setup();
+    expect(names()).toEqual(['Gear 10.gcode', 'gear 2.gcode', 'benchy.gcode.3mf']);
+    expect(screen.getByText('3 files')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'Name');
+    expect(names()).toEqual(['benchy.gcode.3mf', 'gear 2.gcode', 'Gear 10.gcode']);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'Most printed');
+    expect(names()).toEqual(['Gear 10.gcode', 'benchy.gcode.3mf', 'gear 2.gcode']);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'Largest first');
+    expect(names()[0]).toBe('Gear 10.gcode');
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search files' }), 'gear sam');
+    expect(names()).toEqual(['Gear 10.gcode', 'gear 2.gcode']);
+    expect(screen.getByText('2 of 3 files')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Mine' }));
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing matches.')).toBeInTheDocument();
+    await user.clear(screen.getByRole('searchbox', { name: 'Search files' }));
+    expect(names()).toEqual(['benchy.gcode.3mf']);
+  });
+
+  it('says how much room the uploads take, each person’s share, and what is free', async () => {
+    renderFiles([theirs, mine], {
+      'GET /api/files/storage': () => ({
+        status: 200,
+        body: {
+          files: { bytes: 3 * 1024 ** 3, count: 48 },
+          timelapses: { bytes: 512 * 1024 ** 2, count: 9 },
+          byUser: [
+            { userId: 'u2', username: 'sam', bytes: 2 * 1024 ** 3, count: 30 },
+            { userId: 'u1', username: 'robin', bytes: 1024 ** 3, count: 18 },
+          ],
+          disk: { freeBytes: 310 * 1024 ** 3, totalBytes: 500 * 1024 ** 3 },
+        },
+      }),
+    });
+    const strip = await screen.findByRole('region', { name: 'Storage' });
+    expect(strip).toHaveTextContent('3.00 GB in 48 files');
+    expect(strip).toHaveTextContent('Timelapses take another 512 MB · 310 GB free on the server');
+    const key = within(strip).getAllByRole('listitem').map((li) => li.textContent);
+    expect(key).toEqual(['sam2.00 GB · 30 files', 'robin1.00 GB · 18 files']);
+  });
+});

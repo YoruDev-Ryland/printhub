@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
-import { can, type FileSummary, type SlicedFileMeta, type SlicedFilament } from '@printhub/shared';
+import { can, type FileSummary, type SlicedFileMeta, type SlicedFilament, type StorageView } from '@printhub/shared';
 import { ApiError, OFFLINE_MESSAGE, SERVER_ERROR_MESSAGE, apiError, endpoints, parseBody } from './api';
 import { queryKeys } from './session';
 
@@ -8,6 +8,52 @@ export const UPLOAD_ACCEPT = '.gcode,.gco,.g,.3mf';
 
 export function useFiles(): UseQueryResult<FileSummary[], ApiError> {
   return useQuery({ queryKey: queryKeys.files, queryFn: endpoints.files });
+}
+
+/** How much room uploads take. Keyed under the files, so an upload or a delete refreshes it too. */
+export function useStorage(): UseQueryResult<StorageView, ApiError> {
+  return useQuery({ queryKey: [...queryKeys.files, 'storage'], queryFn: endpoints.storage });
+}
+
+/** "640 KB", "1.2 GB": three significant digits at most, in binary units like a file manager shows. */
+export function formatBytes(n: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = Math.max(0, n);
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${i === 0 || v >= 100 ? Math.round(v) : v >= 10 ? v.toFixed(1) : v.toFixed(2)} ${units[i]}`;
+}
+
+export const FILE_SORTS = [
+  { id: 'newest', label: 'Newest first' },
+  { id: 'name', label: 'Name' },
+  { id: 'printed', label: 'Most printed' },
+  { id: 'recent', label: 'Printed most recently' },
+  { id: 'largest', label: 'Largest first' },
+] as const;
+export type FileSort = (typeof FILE_SORTS)[number]['id'];
+export type FileScope = 'everyone' | 'mine';
+
+/** The files to show: narrowed to mine and to the words typed (every word must be in the name or the uploader), then sorted. */
+export function arrangeFiles(files: FileSummary[], opts: { query: string; scope: FileScope; sort: FileSort }): FileSummary[] {
+  const words = opts.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = files.filter((f) => {
+    if (opts.scope === 'mine' && f.mine === false) return false;
+    const hay = `${f.name} ${f.owner?.username ?? ''} ${f.meta.printerModel ?? ''}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  const newest = (a: FileSummary, b: FileSummary) => b.createdAt - a.createdAt;
+  const by: Record<FileSort, (a: FileSummary, b: FileSummary) => number> = {
+    newest,
+    name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) || newest(a, b),
+    printed: (a, b) => (b.printCount ?? 0) - (a.printCount ?? 0) || newest(a, b),
+    recent: (a, b) => (b.lastPrintedAt ?? 0) - (a.lastPrintedAt ?? 0) || newest(a, b),
+    largest: (a, b) => b.sizeBytes - a.sizeBytes || newest(a, b),
+  };
+  return [...shown].sort(by[opts.sort]);
 }
 
 /** Uploading needs print on at least one printer (the server refuses it otherwise). False until the printers load. */

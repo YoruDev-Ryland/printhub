@@ -60,7 +60,9 @@ describe('Maintenance page', () => {
     });
     expect(screen.getByRole('heading', { name: 'Maintenance', level: 1 })).toBeInTheDocument();
     expect(screen.getByText('What your printers need, soonest first.')).toBeInTheDocument();
-    const rows = await screen.findAllByRole('listitem');
+    // The loading rows are list items too: wait for a real one.
+    await screen.findByRole('listitem', { name: 'Replace nozzle, Prusa' });
+    const rows = screen.getAllByRole('listitem');
     // Each row names its printer too, so the same task on two printers reads apart.
     expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual(['Replace nozzle, Prusa', 'Grease rods, Voron', 'Check belts, Voron', 'Clean bed, Voron']);
 
