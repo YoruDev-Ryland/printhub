@@ -14,7 +14,6 @@ import { BedConfirm } from '../components/BedConfirm';
 import { CameraView } from '../components/CameraView';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LiveBanner } from '../components/LiveBanner';
-import { WallView } from '../components/WallView';
 import { endpoints } from '../lib/api';
 import { BUSY_LABEL, usePrinterCommand } from '../lib/commands';
 import {
@@ -38,8 +37,8 @@ type FleetPrinter = PrinterSummary & { snapshot: PrinterSnapshot | null };
 
 /* ---------- list / cards ---------- */
 
-type FleetView = 'list' | 'cards' | 'wall';
-const VIEWS: readonly FleetView[] = ['list', 'cards', 'wall'];
+type FleetView = 'list' | 'cards';
+const VIEWS: readonly FleetView[] = ['list', 'cards'];
 const isView = (v: unknown): v is FleetView => VIEWS.includes(v as FleetView);
 const VIEW_KEY = 'printhub.fleetView';
 
@@ -52,7 +51,7 @@ function readView(): FleetView {
   }
 }
 
-/** List, cards or wall, remembered per browser. */
+/** List or cards, remembered per browser. */
 function useFleetView(): [FleetView, (v: FleetView) => void] {
   const [view, setView] = useState<FleetView>(readView);
   const set = (v: FleetView) => {
@@ -66,8 +65,10 @@ function useFleetView(): [FleetView, (v: FleetView) => void] {
   return [view, set];
 }
 
+/** List or cards, and the way to the wall: the boards for a monitor across the room. */
 function ViewToggle({ view, onChange }: { view: FleetView; onChange: (v: FleetView) => void }) {
   return (
+    <div className="view-ctl">
     <ToggleGroup.Root
       type="single"
       className="seg"
@@ -83,10 +84,11 @@ function ViewToggle({ view, onChange }: { view: FleetView; onChange: (v: FleetVi
       <ToggleGroup.Item value="list" className="seg-item">
         List
       </ToggleGroup.Item>
-      <ToggleGroup.Item value="wall" className="seg-item">
-        Wall
-      </ToggleGroup.Item>
     </ToggleGroup.Root>
+      <Link to="/wall" className="btn btn-sm">
+        Wall
+      </Link>
+    </div>
   );
 }
 
@@ -582,16 +584,6 @@ export function Printers() {
         <EmptyState title="No printers shared with you yet">
           When a printer’s owner gives you access, it shows up here with its live status.
         </EmptyState>
-      </>
-    );
-  }
-
-  if (view === 'wall') {
-    return (
-      <>
-        {banner}
-        <Headline printers={printers} controls={<ViewToggle view={view} onChange={setView} />} />
-        <WallView printers={printers} />
       </>
     );
   }

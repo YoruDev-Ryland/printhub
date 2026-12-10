@@ -342,3 +342,19 @@ export const filamentMeters = sqliteTable('filament_meters', {
   fileName: text('file_name').notNull(),
   usedG: real('used_g').notNull(),
 });
+
+/** A person's wall boards: what a screen on the wall shows, as they arranged it. `configJson` is a BoardConfig. */
+export const boards = sqliteTable(
+  'boards',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    configJson: text('config_json').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [index('boards_user').on(t.userId, t.createdAt)],
+);

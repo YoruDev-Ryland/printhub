@@ -154,34 +154,3 @@ describe('Filament details', () => {
     expect(within(groups[1]!).getAllByRole('row')[1]?.textContent).toBe('AMS 1 · Slot 1Empty—');
   });
 });
-
-describe('Wall view', () => {
-  const printing = readOnly({
-    state: 'printing',
-    job: { fileName: 'bracket.gcode.3mf', progressPct: 41.6, layer: 120, totalLayers: 300, zMm: null, elapsedS: null, remainingS: 3 * 3600 + 5 * 60, filamentUsedG: null },
-    chamber: { current: 35, target: null },
-    speedFactorPct: 100,
-  });
-
-  it('shows every printer as a large tile without cameras, with temperatures, and is remembered', async () => {
-    const { user } = await open('/printers', [bambu], [printing]);
-    await user.click(await screen.findByRole('radio', { name: 'Wall' }));
-    const tile = await screen.findByRole('article', { name: 'H2C' });
-    expect(within(tile).getByText('41%')).toBeInTheDocument();
-    expect(within(tile).getByText('3h 5m')).toBeInTheDocument();
-    expect(within(tile).getByText('bracket.gcode.3mf · layer 120 of 300')).toBeInTheDocument();
-    const temps = within(tile).getAllByRole('definition').map((d) => d.textContent);
-    expect(temps).toEqual(['221° / 220°', '30°', '60° / 60°', '35°', '100%']);
-    expect(within(tile).queryByRole('img')).not.toBeInTheDocument();
-    expect(document.querySelector('.cam, video, iframe')).toBeNull();
-    expect(localStorage.getItem('printhub.fleetView')).toBe('wall');
-  });
-
-  it('marks a printer that needs someone', async () => {
-    const paused = readOnly({ state: 'paused', error: { code: 'X', message: 'Filament ran out', action: null }, job: printing.job });
-    const { user } = await open('/printers', [bambu], [paused]);
-    await user.click(await screen.findByRole('radio', { name: 'Wall' }));
-    const tile = await screen.findByRole('article', { name: 'H2C' });
-    expect(tile.className).toContain('wall-attn');
-  });
-});

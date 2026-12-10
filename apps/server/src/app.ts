@@ -27,6 +27,7 @@ import { TempHistory } from './telemetry/temp-history.js';
 import { HotendLog } from './telemetry/hotend-log.js';
 import { SpoolBook } from './filament/spools.js';
 import { filamentRoutes } from './filament/routes.js';
+import { boardRoutes } from './boards/routes.js';
 import { agentRoutes } from './agents/routes.js';
 import { fileRoutes } from './files/routes.js';
 import { jobRoutes } from './jobs/routes.js';
@@ -293,6 +294,7 @@ export async function buildApp(deps: {
   await app.register(timelapseRoutes);
   await app.register(maintenanceRoutes);
   await app.register(filamentRoutes);
+  await app.register(boardRoutes);
 
   app.get('/api/health', async () => ({ ok: true }));
 

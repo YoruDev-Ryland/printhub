@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Tooltip } from 'radix-ui';
-import { Navigate, useLocation, useSearchParams, type RouteObject } from 'react-router';
+import { Navigate, Outlet, useLocation, useSearchParams, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import type { DataRouter } from 'react-router';
 import type { ReactNode } from 'react';
@@ -8,12 +8,13 @@ import { AppShell } from './components/AppShell';
 import { Logo } from './components/Logo';
 import { FormError } from './components/Field';
 import { ApiError } from './lib/api';
-import { safeNext, useMeQuery, useSetupStatus } from './lib/session';
+import { CurrentUserProvider, safeNext, useMeQuery, useSetupStatus } from './lib/session';
 import { Login } from './pages/Login';
 import { Setup } from './pages/Setup';
 import { AcceptInvite } from './pages/AcceptInvite';
 import { NotFound } from './pages/NotFound';
 import { Printers } from './pages/Printers';
+import { Wall } from './pages/Wall';
 import { Files } from './pages/Files';
 import { Queue } from './pages/Queue';
 import { History } from './pages/History';
@@ -71,7 +72,8 @@ function WithSession({ children }: { children: (s: { setupNeeded: boolean; me: R
   return <>{children({ setupNeeded: setup.data.needed, me: me.data })}</>;
 }
 
-function RequireAuth() {
+/** `bare` leaves out the navigation and the page frame: the wall has the whole window. */
+function RequireAuth({ bare = false }: { bare?: boolean }) {
   const location = useLocation();
   return (
     <WithSession>
@@ -81,6 +83,13 @@ function RequireAuth() {
           const next = location.pathname + location.search;
           const to = next === '/' || next === '/printers' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
           return <Navigate to={to} replace />;
+        }
+        if (bare) {
+          return (
+            <CurrentUserProvider value={me}>
+              <Outlet />
+            </CurrentUserProvider>
+          );
         }
         return <AppShell me={me} />;
       }}
@@ -109,6 +118,15 @@ export const routes: RouteObject[] = [
   { path: '/setup', element: <SetupRoute /> },
   { path: '/login', element: <LoginRoute /> },
   { path: '/invite/:token', element: <AcceptInvite /> },
+  {
+    path: '/wall',
+    element: <RequireAuth bare />,
+    children: [
+      { index: true, element: <Wall /> },
+      { path: ':boardId', element: <Wall /> },
+      { path: ':boardId/edit', element: <Wall /> },
+    ],
+  },
   {
     path: '/',
     element: <RequireAuth />,

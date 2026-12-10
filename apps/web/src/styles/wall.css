@@ -1,0 +1,1110 @@
+/*
+ * The wall: boards for a monitor across the room.
+ *
+ * Every length inside a board is in em, and the board's font size is one board unit (1/54 of the screen's short
+ * side, set in Board.tsx), so a board reads the same on any monitor. Each widget is a size container: what it shows
+ * and how big its numbers are follow its own box, never the screen's.
+ *
+ * The look is a theme. This file's first part says what is where and uses only the --w-* tokens; a theme sets those
+ * tokens and draws the edges of a cell (see "theme: ruled"). Each cell carries --cx and --cy, its centre from the
+ * board's centre (-1 to 1), for a theme that wants to treat cells by where they are.
+ */
+
+.wall {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0a09;
+  color: #f1ede6;
+  color-scheme: dark;
+}
+.wall[data-idle] {
+  cursor: none;
+}
+.wall-msg {
+  display: grid;
+  place-content: center;
+  justify-items: start;
+  gap: var(--s4);
+}
+
+.wboard {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container: board / size;
+  background: var(--w-field);
+  color: var(--w-ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.wboard :where(h3, h4, p, dl, dd, dt) {
+  margin: 0;
+  font: inherit;
+}
+
+/* ---------- theme: ruled ---------- */
+/* A departures board: one dark field divided by hairlines. No boxes, no shadows; colour only says state. */
+.wboard[data-theme='ruled'] {
+  --w-field: #0b0a09;
+  --w-rule: rgba(255, 236, 210, 0.11);
+  --w-rule2: rgba(255, 236, 210, 0.2);
+  --w-ink: #f1ede6;
+  --w-ink2: #b3ada3;
+  --w-ink3: #7d776e;
+  --w-ink4: #4d4842;
+  --w-run: #f2994a;
+  --w-ok: #5fb98f;
+  --w-stop: #e5534b;
+  --w-dark: #14110d;
+}
+.wboard[data-theme='ruled'] .wcell {
+  border-right: 1px solid var(--w-rule);
+  border-bottom: 1px solid var(--w-rule);
+}
+
+/* ---------- a cell ---------- */
+.wcell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container: cell / size;
+}
+.wcell-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.95em 1.2em 0.9em;
+}
+/* state, on the cell's left edge */
+.wcell[data-tone]::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.25em;
+  background: var(--w-ink4);
+}
+.wcell[data-tone='run']::before {
+  background: var(--w-run);
+}
+.wcell[data-tone='ok']::before {
+  background: var(--w-ok);
+}
+.wcell[data-tone] > .wcell-in {
+  padding-left: 1.45em;
+}
+/* A stopped printer takes its whole cell: the one thing to read from the doorway. */
+.wcell[data-fill] {
+  background: var(--w-run);
+  color: var(--w-dark);
+  --w-ink: var(--w-dark);
+  --w-ink2: rgba(20, 17, 13, 0.76);
+  --w-ink3: rgba(20, 17, 13, 0.72);
+  --w-ink4: rgba(20, 17, 13, 0.3);
+  --w-rule: rgba(20, 17, 13, 0.25);
+}
+.wcell[data-fill='fault'] {
+  background: var(--w-stop);
+}
+.wcell[data-fill]::before {
+  display: none;
+}
+
+.wlab {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.6em;
+  margin-bottom: 1.3em;
+  color: var(--w-ink3);
+  font-family: var(--font-mono);
+  font-size: 0.56em;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.wlab > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wpager {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.wpager i {
+  width: 1.3em;
+  height: 0.28em;
+  background: var(--w-ink4);
+}
+.wpager i.on {
+  background: var(--w-ink);
+}
+.wempty {
+  margin-top: auto;
+  color: var(--w-ink3);
+  font-size: clamp(0.95em, min(11cqh, 7cqw), 1.5em);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.warn {
+  color: var(--w-run);
+}
+
+.wticks {
+  position: relative;
+  flex: none;
+  height: 0.7em;
+  background: repeating-linear-gradient(to right, var(--w-ink4) 0 0.15em, transparent 0.15em 0.3em);
+}
+.wticks i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: repeating-linear-gradient(to right, var(--w-run) 0 0.15em, transparent 0.15em 0.3em);
+  transition: width var(--dur-slow) var(--ease);
+}
+
+.wsw {
+  display: flex;
+  gap: 0.25em;
+}
+.wsw u {
+  width: 0.8em;
+  height: 0.8em;
+  outline: 1px solid var(--w-rule2);
+  outline-offset: -1px;
+}
+.wsw u.on {
+  outline: 0.1em solid var(--w-ink);
+  outline-offset: 0.1em;
+}
+
+/* ---------- one printer ---------- */
+.pf {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.pf-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.7em;
+}
+.pf-top h3 {
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(1em, 9cqh, 2.4em);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-top em {
+  flex: none;
+  color: var(--w-ink3);
+  font-family: var(--font-mono);
+  font-size: 0.58em;
+  font-style: normal;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.wcell[data-tone='run'] .pf-top em {
+  color: var(--w-run);
+}
+.wcell[data-tone='ok'] .pf-top em {
+  color: var(--w-ok);
+}
+.wcell[data-fill] .pf-top em {
+  color: var(--w-ink2);
+}
+.wcell[data-tone='idle'] .pf-top h3,
+.wcell[data-tone='off'] .pf-top h3,
+.wcell[data-tone='idle'] .pf-say,
+.wcell[data-tone='off'] .pf-say {
+  color: var(--w-ink3);
+}
+.pf-mid {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.8em;
+  margin-top: auto;
+}
+.pf-pct {
+  font-size: clamp(2.2em, min(40cqh, 24cqw), 16em);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 0.82;
+}
+.pf-pct sup {
+  position: relative;
+  top: 0.12em;
+  margin-left: 0.1em;
+  color: var(--w-ink3);
+  font-size: 0.36em;
+  font-weight: 400;
+  letter-spacing: 0;
+  vertical-align: top;
+}
+.pf-eta {
+  min-width: 0;
+  padding-bottom: 0.15em;
+  text-align: right;
+  white-space: nowrap;
+}
+.pf-eta b {
+  display: block;
+  font-size: clamp(1.05em, min(13cqh, 8.5cqw), 5em);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.pf-eta span {
+  display: none;
+  margin-top: 0.4em;
+  color: var(--w-ink2);
+  font-size: clamp(0.72em, 3.6cqh, 1.6em);
+}
+.pf .wticks {
+  display: none;
+  margin: 0.8em 0 0.6em;
+}
+.pf-file {
+  display: none;
+  overflow: hidden;
+  color: var(--w-ink2);
+  font-family: var(--font-mono);
+  font-size: 0.68em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-foot {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  margin-top: 0.75em;
+  padding-top: 0.65em;
+  border-top: 1px solid var(--w-rule);
+  color: var(--w-ink2);
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+.pf-temps {
+  display: flex;
+  gap: 1.1em;
+  min-width: 0;
+  overflow: hidden;
+}
+.pf-foot b {
+  color: var(--w-ink);
+  font-weight: 500;
+}
+.pf-say {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  margin-top: auto;
+  font-size: clamp(1.05em, min(12cqh, 7.5cqw), 4.2em);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.pf-say small {
+  display: none;
+  max-width: 36em;
+  margin-top: 0.7em;
+  color: var(--w-ink2);
+  font-size: max(0.44em, calc(var(--u) * 0.82));
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+@container cell (max-width: 20em) {
+  .pf-top {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 0.25em;
+  }
+  .pf-top h3 {
+    max-width: 100%;
+  }
+}
+/* a sliver of a cell: the number, and the time left under it */
+@container cell (max-width: 13em) {
+  .pf-mid {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5em;
+  }
+  .pf-eta {
+    text-align: left;
+  }
+  .wtoday > :nth-child(3) {
+    display: none;
+  }
+}
+@container cell (min-height: 12em) and (min-width: 13em) {
+  .pf-eta span {
+    display: block;
+  }
+}
+@container cell (min-height: 14em) and (min-width: 20em) {
+  .pf .wticks,
+  .pf-file,
+  .pf-say small {
+    display: block;
+  }
+  .pf-say {
+    display: block;
+  }
+}
+@container cell (min-height: 21em) and (min-width: 20em) {
+  .pf-foot {
+    display: flex;
+  }
+}
+
+/* ---------- camera ---------- */
+.wcell-camera > .wcell-in {
+  padding: 0;
+}
+.wcell .wcam-view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: #000;
+}
+.wcam-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1.05em 1.3em 1.1em;
+  background: linear-gradient(to top, rgba(11, 10, 9, 0.92) 0, rgba(11, 10, 9, 0.12) 46%, rgba(11, 10, 9, 0.5) 100%);
+  pointer-events: none;
+}
+.wcam-tag {
+  color: var(--w-ink2);
+  font-family: var(--font-mono);
+  font-size: 0.56em;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.wcam-tag i {
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-right: 0.7em;
+  border-radius: 50%;
+  background: var(--w-stop);
+}
+.wcam-over h3 {
+  margin-top: 0.2em;
+  font-size: clamp(1.05em, 7cqh, 2em);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.wcam-over .pf-pct {
+  font-size: clamp(2em, min(26cqh, 18cqw), 9em);
+}
+.wcam-over .wticks {
+  display: none;
+  margin-top: 0.8em;
+}
+@container cell (min-height: 14em) {
+  .wcam-over .wticks {
+    display: block;
+  }
+  .wcam-over .pf-eta span {
+    display: block;
+  }
+}
+.wcell-camera > .wcell-in > .wlab,
+.wcell-camera > .wcell-in > .wempty {
+  margin-inline: 2.1em;
+}
+.wcell-camera > .wcell-in > .wlab {
+  margin-top: 1.7em;
+}
+.wcell-camera > .wcell-in > .wempty {
+  margin-bottom: 0.9em;
+}
+
+/* The camera's own messages, on the wall's colours whatever the app's theme. */
+.wboard .wcam-view .camview-over {
+  background: none;
+  color: var(--w-ink3);
+}
+.wboard .wcam-view .camview-label {
+  color: var(--w-ink2);
+}
+
+/* ---------- lists ---------- */
+.wrows {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.wrow {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0.12em 0.9em;
+  height: 3.7em;
+  border-top: 1px solid var(--w-rule);
+}
+.wrow:first-child,
+.wspool:first-child,
+.whand:first-child {
+  border-top-color: transparent;
+}
+.wrow h4 {
+  overflow: hidden;
+  font-size: 1.1em;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wrow b {
+  font-size: 1.3em;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-align: right;
+}
+.wrow p {
+  overflow: hidden;
+  color: var(--w-ink3);
+  font-family: var(--font-mono);
+  font-size: 0.62em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wrow span {
+  color: var(--w-ink2);
+  font-size: 0.7em;
+  text-align: right;
+  white-space: nowrap;
+}
+.wrow-dim h4,
+.wrow-dim b {
+  color: var(--w-ink3);
+}
+.wrow-dim b {
+  font-size: 0.95em;
+  letter-spacing: 0;
+}
+
+.wspool {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.75em;
+  height: 2.3em;
+  border-top: 1px solid var(--w-rule);
+  font-size: 1em;
+}
+.wspool u {
+  width: 0.85em;
+  height: 0.85em;
+  outline: 1px solid var(--w-rule2);
+  outline-offset: -1px;
+}
+.wspool span {
+  overflow: hidden;
+  font-size: 0.85em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wspool em {
+  margin-left: 0.7em;
+  color: var(--w-ink3);
+  font-size: 0.85em;
+  font-style: normal;
+}
+.wspool b {
+  font-size: 0.95em;
+  font-weight: 500;
+}
+
+.whand {
+  flex: none;
+  height: 5.2em;
+  padding-top: 0.65em;
+  overflow: hidden;
+  border-top: 1px solid var(--w-rule);
+}
+.whand h4 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 1.15em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.whand p {
+  margin-top: 0.35em;
+  overflow: hidden;
+  color: var(--w-ink2);
+  font-size: 0.75em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- today, clock ---------- */
+.wtoday {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 1em;
+  margin-top: auto;
+}
+.wtoday dd {
+  font-size: clamp(1.15em, min(24cqh, 8.5cqw), 3.4em);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.wtoday dt {
+  margin-top: 0.4em;
+  color: var(--w-ink3);
+  font-size: 0.66em;
+}
+.wclock {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+.wclock b {
+  font-size: clamp(1.6em, min(46cqh, 25cqw), 9em);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* AM or PM, where the viewer's clock has one: small, so the digits keep their size */
+.wclock b small,
+.wstrip-clock b small {
+  margin-left: 0.35em;
+  color: var(--w-ink3);
+  font-size: 0.32em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.wclock span {
+  margin-top: 0.75em;
+  overflow: hidden;
+  color: var(--w-ink3);
+  font-family: var(--font-mono);
+  font-size: 0.58em;
+  letter-spacing: 0.14em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ---------- the automatic board ---------- */
+.wauto {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wstrip {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  height: 3.7em;
+  border-bottom: 1px solid var(--w-rule2);
+  white-space: nowrap;
+}
+.wstrip > * {
+  display: flex;
+  align-items: center;
+  padding: 0 1.3em;
+}
+.wstrip-name {
+  border-right: 1px solid var(--w-rule);
+  color: var(--w-ink3);
+  font-family: var(--font-mono);
+  font-size: 0.65em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.wstrip-sum {
+  flex: 1;
+  gap: 1.4em;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--w-ink2);
+  font-size: 1.1em;
+}
+.wstrip-sum b {
+  color: var(--w-ink);
+  font-weight: 600;
+}
+.wstrip-sum .need b {
+  color: var(--w-run);
+}
+.wstrip-clock {
+  gap: 0.9em;
+  margin-left: auto;
+  border-left: 1px solid var(--w-rule);
+}
+.wstrip-clock b {
+  font-size: 2.3em;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+.wstrip-clock span {
+  max-width: 11em;
+  color: var(--w-ink3);
+  font-family: var(--font-mono);
+  font-size: 0.6em;
+  letter-spacing: 0.12em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  white-space: normal;
+}
+.wauto-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.wauto-row {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.wauto-row > .wcell {
+  flex: 1;
+}
+.wauto-none {
+  margin: auto;
+  color: var(--w-ink3);
+  font-size: 2em;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+.wauto-none small {
+  display: block;
+  margin-top: 0.6em;
+  font-size: 0.45em;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.wunder {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1.6em;
+  height: 2.6em;
+  padding: 0 1.3em;
+  overflow: hidden;
+  border-top: 1px solid var(--w-rule2);
+  color: var(--w-ink2);
+  white-space: nowrap;
+}
+.wunder > span {
+  font-size: 0.8em;
+}
+.wunder > .wlab {
+  margin: 0;
+  font-size: 0.56em;
+}
+.wunder b {
+  color: var(--w-ink);
+  font-weight: 500;
+}
+.wunder u {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.55em;
+  vertical-align: -0.05em;
+}
+.wunder-page {
+  margin-left: auto;
+  color: var(--w-ink3);
+}
+@container board (max-width: 62em) {
+  .wstrip-next {
+    display: none;
+  }
+}
+@container board (max-width: 44em) {
+  .wstrip-name,
+  .wstrip-clock span {
+    display: none;
+  }
+}
+
+/* ---------- a laid-out board ---------- */
+.wgrid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+.wgrid-none {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  place-self: center;
+  color: var(--w-ink3);
+  font-size: 1.6em;
+  font-weight: 500;
+}
+
+.wstale {
+  position: absolute;
+  top: 0.9em;
+  left: 50%;
+  z-index: 5;
+  margin: 0;
+  padding: 0.5em 1em;
+  transform: translateX(-50%);
+  background: var(--w-stop);
+  color: var(--w-dark);
+  font-family: var(--font-mono);
+  font-size: 0.6em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ---------- controls: bottom centre, only while the pointer moves ---------- */
+.wbar {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  align-items: stretch;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 236, 210, 0.2);
+  background: rgba(22, 20, 15, 0.94);
+  color: #f1ede6;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition:
+    opacity var(--dur-slow) var(--ease),
+    transform var(--dur-slow) var(--ease);
+}
+.wall[data-idle] .wbar:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+}
+.wbar > i {
+  width: 1px;
+  background: rgba(255, 236, 210, 0.2);
+}
+.wbar-btn {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: #b3ada3;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.wbar-btn:hover {
+  background: rgba(255, 236, 210, 0.08);
+  color: #f1ede6;
+}
+.wbar-btn:focus-visible {
+  outline: 2px solid #f1ede6;
+  outline-offset: -2px;
+}
+.wbar-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px;
+}
+.wbar-name small {
+  color: #7d776e;
+  font-size: inherit;
+}
+
+/* ---------- arranging a board ---------- */
+.wed {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 348px minmax(0, 1fr);
+  background: var(--canvas);
+}
+.wed-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line2);
+  background: var(--raise);
+}
+.wed-scroll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  min-height: 0;
+  padding: var(--s6) var(--s5) var(--s5);
+  overflow-y: auto;
+}
+.wed-title {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.wed-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.wed-lab {
+  color: var(--ink3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.wed-seg {
+  display: flex;
+}
+.wed-seg .seg-item {
+  flex: 1;
+}
+.wed-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  font-size: 13.5px;
+}
+.wed-checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink2);
+}
+.wed-checks input {
+  accent-color: var(--acc);
+}
+.wed-tray {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  border: 1px solid var(--line2);
+  background: var(--line2);
+}
+.wed-tray button {
+  padding: 7px 10px;
+  border: 0;
+  background: var(--raise);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+.wed-tray button:last-child:nth-child(odd) {
+  grid-column: span 2;
+}
+.wed-tray button:hover {
+  background: var(--raise2);
+}
+.wed-tray button:focus-visible {
+  position: relative;
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+}
+.wed-tray b {
+  display: block;
+  font-weight: 500;
+}
+.wed-tray small {
+  color: var(--ink3);
+  font-size: 11.5px;
+}
+.wed-note {
+  color: var(--acc);
+}
+.wed-sel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+  font-size: 13.5px;
+}
+.wed-sel span {
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+}
+.wed-remove {
+  align-self: flex-start;
+}
+.wed-times {
+  gap: var(--s3);
+}
+.wed-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4) var(--s5);
+  border-top: 1px solid var(--line2);
+}
+.wed-acts {
+  display: flex;
+  gap: var(--s2);
+}
+.wed-del {
+  margin-left: auto;
+}
+.wed-stage {
+  min-width: 0;
+  min-height: 0;
+  padding: 28px;
+  overflow: hidden;
+  background: #060505;
+}
+.wed-fit {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.wed-screen {
+  position: relative;
+  outline: 1px solid #2a2622;
+}
+
+.wboard[data-editing] .wgrid {
+  background-image: radial-gradient(circle, rgba(255, 236, 210, 0.22) 1px, transparent 1.4px);
+  background-position: calc(50% / var(--cols)) calc(50% / var(--rows));
+  background-size: calc(100% / var(--cols)) calc(100% / var(--rows));
+}
+.wboard[data-editing] .wcell {
+  background-color: var(--w-field);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.wboard[data-editing] .wcell[data-fill='halt'] {
+  background-color: var(--w-run);
+}
+.wboard[data-editing] .wcell[data-fill='fault'] {
+  background-color: var(--w-stop);
+}
+.wboard[data-editing] .wcell:active {
+  cursor: grabbing;
+}
+.wboard[data-editing] .wcell-in {
+  pointer-events: none;
+}
+.wboard[data-editing] .wcell:focus-visible,
+.wboard[data-editing] .wcell[data-selected] {
+  z-index: 2;
+  outline: 2px solid #f1ede6;
+  outline-offset: -2px;
+}
+.wdims {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 3;
+  max-width: calc(100% - 40px);
+  padding: 3px 8px;
+  overflow: hidden;
+  transform: translateX(-50%);
+  background: #f1ede6;
+  color: #14110d;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wknob {
+  position: absolute;
+  z-index: 3;
+  width: 14px;
+  height: 14px;
+  background: #f1ede6;
+}
+.wknob-nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+.wknob-se {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+.wknob-ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+.wknob-sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+@media (max-width: 820px) {
+  .wed {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 45%) minmax(0, 1fr);
+  }
+  .wed-side {
+    order: 2;
+    border-top: 1px solid var(--line2);
+    border-right: 0;
+  }
+  .wed-stage {
+    padding: 12px;
+  }
+}

@@ -4,7 +4,7 @@ import { useLatestFrame } from '../lib/frames';
 import { CAMERA_TAG, defineCameraElement, type PrinthubVideoRTC } from './camera-element';
 import { CameraOffIcon } from './Icons';
 
-type ViewState = 'connecting' | 'playing' | 'resuming' | 'unavailable' | 'relay';
+export type CameraState = 'connecting' | 'playing' | 'resuming' | 'unavailable' | 'relay';
 
 /** After a drop that looks passing (the camera still answers), try once more on our own after this long. */
 export const AUTO_RETRY_MS = 3_000;
@@ -32,12 +32,18 @@ export function CameraView({
   label,
   fit = 'contain',
   className = '',
+  onState,
+  controls = true,
 }: {
   printerId: string;
   cameraId: string;
   label: string;
   fit?: 'contain' | 'cover';
   className?: string;
+  /** Told each state the view enters, so a screen nobody touches can wait for the picture or move on. */
+  onState?: (state: CameraState) => void;
+  /** False leaves out Retry, for a screen with no mouse. */
+  controls?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<PrinthubVideoRTC | null>(null);
@@ -48,7 +54,7 @@ export function CameraView({
   const autoRetries = useRef(1);
   /** Quiet reconnects left; see {@link QUIET_RETRIES}. */
   const quietRetries = useRef(0);
-  const [state, setState] = useState<ViewState>('connecting');
+  const [state, setState] = useState<CameraState>('connecting');
   const url = cameraSocketPath(printerId, cameraId);
   const last = useLatestFrame(printerId, cameraId);
 
@@ -121,6 +127,10 @@ export function CameraView({
     };
   }, [printerId, cameraId, url]);
 
+  const report = useRef(onState);
+  report.current = onState;
+  useEffect(() => report.current?.(state), [state]);
+
   function restart() {
     attempt.current++; // ignore a probe (or an automatic retry) still in flight
     wanted.current = true;
@@ -144,9 +154,11 @@ export function CameraView({
         <div className="camview-over camview-msg">
           <CameraOffIcon size={16} />
           <span>Camera unavailable</span>
-          <button type="button" className="btn btn-sm" onClick={restart}>
-            Retry
-          </button>
+          {controls && (
+            <button type="button" className="btn btn-sm" onClick={restart}>
+              Retry
+            </button>
+          )}
         </div>
       )}
       {state === 'relay' && (

@@ -3,6 +3,7 @@ export * from './printer-model.js';
 export * from './api.js';
 export * from './agent-protocol.js';
 export * from './files.js';
+export * from './boards.js';
 export * from './jobs.js';
 export * from './slot-label.js';
 export * from './state-label.js';

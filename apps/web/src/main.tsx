@@ -19,6 +19,7 @@ import './styles/stats.css';
 import './styles/start-print.css';
 import './styles/timelapses.css';
 import './styles/maintenance.css';
+import './styles/wall.css';
 
 initTheme();
 
