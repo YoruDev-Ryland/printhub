@@ -1254,3 +1254,174 @@ span.pd-camera {
     max-height: none;
   }
 }
+
+/* ---------- motion: home and move the toolhead ---------- */
+.jog-pos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+.jog-pos div {
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--well);
+}
+.jog-pos dt {
+  color: var(--ink3);
+  font-size: 11px;
+  font-weight: 500;
+}
+.jog-pos dd {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.jog-unhomed dd {
+  color: var(--ink3);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 22px;
+}
+.jog {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s6);
+  margin-bottom: var(--s3);
+}
+.jog-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 44px);
+  gap: 4px;
+}
+.jog-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.jog-yp {
+  grid-area: 1 / 2;
+}
+.jog-xn {
+  grid-area: 2 / 1;
+}
+.jog-home {
+  grid-area: 2 / 2;
+  color: var(--ink2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.jog-xp {
+  grid-area: 2 / 3;
+}
+.jog-yn {
+  grid-area: 3 / 2;
+}
+.jog-z {
+  display: grid;
+  grid-template-rows: 44px 44px 44px;
+  gap: 4px;
+  justify-items: center;
+  align-items: center;
+}
+.jog-zlabel {
+  color: var(--ink3);
+  font-size: 11px;
+  font-weight: 600;
+}
+.jog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--s3);
+}
+.jog-off {
+  margin-left: auto;
+}
+
+/* ---------- bed mesh ---------- */
+.mesh-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+.mesh-range {
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.mesh-range b {
+  margin-right: 2px;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.mesh-ends {
+  color: var(--ink3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mesh {
+  --low: var(--chart-2);
+  --high: var(--fault);
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+}
+.mesh-cell {
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--high) var(--share), var(--raise2));
+  color: var(--ink2);
+  font-size: clamp(8px, calc(60cqw / var(--cols) / 4), 11px);
+  text-align: center;
+  cursor: default;
+}
+.mesh-cell.mesh-low {
+  background: color-mix(in oklab, var(--low) var(--share), var(--raise2));
+}
+.mesh-cell.mesh-strong {
+  color: var(--pink);
+}
+.mesh-cell:hover,
+.mesh-cell:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.mesh-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin-top: var(--s3);
+  color: var(--ink3);
+  font-size: 12px;
+}
+.mesh-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.mesh-key i {
+  font-style: normal;
+}
+.mesh-ramp {
+  width: 96px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right in oklab, var(--chart-2), var(--raise2) 50%, var(--fault));
+}
+.mesh-readout {
+  color: var(--ink2);
+}

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SignedManifestSchema } from './agent-release.js';
 import { FileKindSchema } from './files.js';
-import { CONSOLE_MAX_LINES, ConsoleLineSchema, PrinterSnapshotSchema } from './printer-model.js';
+import { AxisSchema, CONSOLE_MAX_LINES, ConsoleLineSchema, JOG_MAX_MM, PrinterSnapshotSchema } from './printer-model.js';
 
 /**
  * Hub ↔ agent wire protocol. Every message is one JSON text frame `{ type, ... }`.
@@ -32,6 +32,12 @@ export const DriverCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('macro'), name: z.string().min(1).max(64) }),
   /** Leave one part of the running print out. It cannot be brought back. */
   z.object({ kind: z.literal('excludeObject'), name: z.string().min(1).max(128) }),
+  /** Home the given axes; none means all of them. */
+  z.object({ kind: z.literal('home'), axes: z.array(AxisSchema).max(3) }),
+  /** Move one axis by a distance in millimetres, relative to where it is. */
+  z.object({ kind: z.literal('jog'), axis: AxisSchema, mm: z.number().min(-JOG_MAX_MM).max(JOG_MAX_MM).refine((v) => v !== 0, 'Nothing to move') }),
+  /** Release the stepper motors, so the axes move by hand (and need homing again). */
+  z.object({ kind: z.literal('motorsOff') }),
 ]);
 export type DriverCommandInput = z.infer<typeof DriverCommandSchema>;
 
@@ -85,6 +91,15 @@ export const PRINT_ERROR_FILE_DAMAGED = 'file-damaged';
 export const AGENT_FEATURE_CONSOLE = 'console';
 /** The commands only an agent with the console feature understands. */
 export const CONSOLE_COMMAND_KINDS: ReadonlySet<string> = new Set(['gcode', 'macro', 'excludeObject']);
+/** Agents that move a printer's axes on request say so with this feature. */
+export const AGENT_FEATURE_MOTION = 'motion';
+export const MOTION_COMMAND_KINDS: ReadonlySet<string> = new Set(['home', 'jog', 'motorsOff']);
+/** The feature an agent must announce before the hub sends it a command of this kind; kinds not listed need none. */
+export function commandFeature(kind: string): string | null {
+  if (CONSOLE_COMMAND_KINDS.has(kind)) return AGENT_FEATURE_CONSOLE;
+  if (MOTION_COMMAND_KINDS.has(kind)) return AGENT_FEATURE_MOTION;
+  return null;
+}
 
 /** The `frame` error an agent sends when a camera needs ffmpeg and the agent has none; the hub words it for the user. */
 export const FRAME_ERROR_FFMPEG_MISSING = 'ffmpeg-missing';

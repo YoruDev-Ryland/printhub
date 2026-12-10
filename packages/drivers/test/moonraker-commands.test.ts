@@ -433,4 +433,39 @@ describe('Moonraker console', () => {
     const s = await until(d, (x) => (x.job?.filamentUsedG ?? 0) > 0, 'filament used');
     expect(s.job?.filamentUsedG).toBe(3);
   });
+  it('homes all axes or the ones asked for', async () => {
+    const { d, f } = await setup();
+    await d.command({ kind: 'home', axes: [] });
+    await d.command({ kind: 'home', axes: ['x', 'y'] });
+    await d.command({ kind: 'home', axes: ['z', 'x', 'y'] });
+    expect(gcodes(f)).toEqual(['G28', 'G28 X Y', 'G28']);
+  });
+
+  it('jogs a homed axis by a relative move that leaves the positioning mode alone, and stays inside its travel', async () => {
+    const { d, f } = await setup();
+    await expect(d.command({ kind: 'jog', axis: 'x', mm: 10 })).rejects.toThrow('Home X first');
+    f.setStatus({ toolhead: { homed_axes: 'xyz', position: [295, 100, 10, 0], axis_minimum: [0, 0, -2, 0], axis_maximum: [300, 300, 320, 0] } });
+    await until(d, (s) => s.motion?.homed.x === true, 'homed');
+    await d.command({ kind: 'jog', axis: 'y', mm: -10 });
+    await d.command({ kind: 'jog', axis: 'z', mm: 0.1 });
+    expect(gcodes(f)).toEqual([
+      'SAVE_GCODE_STATE NAME=_printhub_jog\nG91\nG1 Y-10 F6000\nRESTORE_GCODE_STATE NAME=_printhub_jog',
+      'SAVE_GCODE_STATE NAME=_printhub_jog\nG91\nG1 Z0.1 F600\nRESTORE_GCODE_STATE NAME=_printhub_jog',
+    ]);
+    await expect(d.command({ kind: 'jog', axis: 'x', mm: 10 })).rejects.toThrow('past the end');
+    await expect(d.command({ kind: 'jog', axis: 'x', mm: 500 })).rejects.toBeInstanceOf(CommandStateError);
+    expect(gcodes(f)).toHaveLength(2);
+  });
+
+  it('refuses to move anything while a print runs, and releases the motors when idle', async () => {
+    const { d, f } = await setup();
+    await d.command({ kind: 'motorsOff' });
+    expect(gcodes(f)).toEqual(['M84']);
+    f.setStatus({ print_stats: { state: 'printing', filename: 'a.gcode' } });
+    await until(d, (s) => s.state === 'printing', 'printing');
+    await expect(d.command({ kind: 'home', axes: [] })).rejects.toBeInstanceOf(UnsupportedCommandError);
+    await expect(d.command({ kind: 'jog', axis: 'z', mm: 1 })).rejects.toBeInstanceOf(UnsupportedCommandError);
+    await expect(d.command({ kind: 'motorsOff' })).rejects.toBeInstanceOf(UnsupportedCommandError);
+    expect(gcodes(f)).toEqual(['M84']);
+  });
 });

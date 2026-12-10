@@ -548,6 +548,9 @@ describe('remote printers', () => {
     const refused = await cmd(admin, pid, { kind: 'gcode', script: 'G28' });
     expect(refused.statusCode).toBe(409);
     expect(refused.json().error).toBe('Update the Printhub agent on garage-pc to use this');
+    expect((await cmd(admin, pid, { kind: 'home', axes: [] })).statusCode).toBe(409);
+    expect((await cmd(admin, pid, { kind: 'jog', axis: 'x', mm: 0 })).statusCode).toBe(400);
+    expect((await cmd(admin, pid, { kind: 'jog', axis: 'x', mm: 101 })).statusCode).toBe(400);
     expect(conn.of('command')).toEqual([]);
   });
 

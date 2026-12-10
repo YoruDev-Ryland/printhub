@@ -11,6 +11,8 @@ import { usePrinter } from '../PrinterDetail';
 import { ControlsPanel } from './ControlsPanel';
 import { BedLink } from './BedLink';
 import { JobCard } from './JobCard';
+import { BedMeshPanel } from './BedMeshPanel';
+import { MotionPanel } from './MotionPanel';
 import { MaintenancePanel } from './MaintenancePanel';
 import { PartsPanel } from './PartsPanel';
 import { PeoplePanel } from './PeoplePanel';
@@ -135,10 +137,14 @@ export function Overview() {
         <CameraPanel key={`cam-${printer.id}`} printer={printer} snapshot={snapshot} />
         <JobCard printer={printer} snapshot={snapshot} action={printAction} />
         <TempChart key={`temps-${printer.id}`} printerId={printer.id} snapshot={snapshot} />
+        {snapshot?.bedMesh && <BedMeshPanel mesh={snapshot.bedMesh} />}
       </div>
       <div className="pd-col">
         {snapshot && can(printer.grant, 'control') && (
           <ControlsPanel printer={printer} snapshot={snapshot} />
+        )}
+        {snapshot?.motion && can(printer.grant, 'control') && (
+          <MotionPanel printerId={printer.id} motion={snapshot.motion} enabled={snapshot.capabilities.commands.jog === true} />
         )}
         {snapshot?.objects && (
           <PartsPanel

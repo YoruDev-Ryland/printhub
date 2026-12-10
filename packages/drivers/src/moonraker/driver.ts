@@ -1,4 +1,4 @@
-import { AUTH_ERROR_CODE, CONSOLE_MAX_LINES, MAX_MACROS, type ConsoleLine, type PrinterError, type PrinterSnapshot } from '@printhub/shared';
+import { AUTH_ERROR_CODE, CONSOLE_MAX_LINES, JOG_MAX_MM, MAX_MACROS, type ConsoleLine, type PrinterError, type PrinterSnapshot } from '@printhub/shared';
 import {
   CommandStateError,
   PrintStartError,
@@ -55,6 +55,10 @@ const MJPEG_SERVICES = new Set(['mjpegstreamer', 'mjpegstreamer-adaptive', 'uv4l
 const TEMP_MAX_SANE_C = 1000;
 /** How long a console command may take to be refused before it counts as accepted: it may run for minutes. */
 const SCRIPT_REFUSAL_MS = 1_500;
+const AXES = ['x', 'y', 'z'] as const;
+/** Jog feed rates in mm/min: brisk across the bed, slow towards it. */
+const JOG_FEED_XY = 6000;
+const JOG_FEED_Z = 600;
 /** Temperature reports ("ok B:60.0 /60.0 T0:210.1 /210.0"): polled by other screens, noise in a console. */
 const TEMP_REPORT = /^(?:ok\s+)?(?:[BCT]\d*:\s*-?\d|T\d*:)/;
 /** Commands the timelapse add-on sends itself for every frame: hundreds per print, none typed by a person. */
@@ -224,6 +228,29 @@ export class MoonrakerDriver implements PrinterDriver {
         if (object.excluded) throw new CommandStateError('That part is already left out');
         return this.sendScript(rpc, `EXCLUDE_OBJECT NAME=${object.name}`);
       }
+      case 'home': {
+        need(caps.jog === true, 'Homing');
+        const axes = [...new Set(cmd.axes)];
+        return this.sendScript(rpc, axes.length === 0 || axes.length === 3 ? 'G28' : `G28 ${axes.map((a) => a.toUpperCase()).join(' ')}`);
+      }
+      case 'jog': {
+        need(caps.jog === true, 'Moving the axes');
+        const i = AXES.indexOf(cmd.axis);
+        const name = cmd.axis.toUpperCase();
+        if (!Number.isFinite(cmd.mm) || cmd.mm === 0 || Math.abs(cmd.mm) > JOG_MAX_MM) throw new CommandStateError(`A move is at most ${JOG_MAX_MM} mm`);
+        const m = snap.motion;
+        if (!m?.homed[cmd.axis]) throw new CommandStateError(`Home ${name} first`);
+        const to = m.position ? m.position[i]! + cmd.mm : null;
+        if (to !== null && ((m.min && to < m.min[i]! - 0.01) || (m.max && to > m.max[i]! + 0.01))) {
+          throw new CommandStateError(`That would move ${name} past the end of its travel`);
+        }
+        // Relative move inside a saved state, so the printer's own positioning mode is left as it was.
+        const feed = cmd.axis === 'z' ? JOG_FEED_Z : JOG_FEED_XY;
+        return this.sendScript(rpc, `SAVE_GCODE_STATE NAME=_printhub_jog\nG91\nG1 ${name}${Number(cmd.mm.toFixed(2))} F${feed}\nRESTORE_GCODE_STATE NAME=_printhub_jog`);
+      }
+      case 'motorsOff':
+        need(caps.jog === true, 'Releasing the motors');
+        return this.sendScript(rpc, 'M84');
       case 'confirmBedClear': {
         // Purely local: the interlock lives in the hub, Moonraker knows nothing about it.
         if (snap.state === 'finished') {
@@ -547,7 +574,8 @@ export class MoonrakerDriver implements PrinterDriver {
       .sort((a, b) => a.localeCompare(b))
       .slice(0, MAX_MACROS);
     want('virtual_sdcard', ['progress']);
-    want('toolhead', ['extruder']);
+    want('toolhead', ['extruder', 'position', 'homed_axes', 'axis_minimum', 'axis_maximum']);
+    want('bed_mesh', ['profile_name', 'mesh_min', 'mesh_max', 'probed_matrix']);
     want('gcode_move', ['speed_factor', 'gcode_position']);
     want('heater_bed', ['temperature', 'target']);
     for (const e of extruders) want(e, ['temperature', 'target']);

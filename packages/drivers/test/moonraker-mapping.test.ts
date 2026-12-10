@@ -145,7 +145,7 @@ describe('moonraker mapping', () => {
       chamberTemp: true,
       light: true,
       speedProfiles: false,
-      commands: { pauseResume: true, cancel: true, estop: true, setTemps: true, upload: true, start: true, setFan: true, setSpeed: true, setLight: true, gcode: true, excludeObject: false },
+      commands: { pauseResume: true, cancel: true, estop: true, setTemps: true, upload: true, start: true, setFan: true, setSpeed: true, setLight: true, gcode: true, excludeObject: false, jog: false },
       readOnlyReason: null,
     });
     expect(s.info).toEqual({ firmware: 'v2025.01-kalico', latencyMs: 12, model: null });
@@ -233,5 +233,29 @@ describe('moonraker config', () => {
       { id: 'board_fan', label: 'board fan', tempC: 38 },
     ]);
     expect(s.macros).toEqual(['LOAD_FILAMENT', 'PARK']);
+  });
+  it('reports where the toolhead is while idle, and only which axes are homed while printing', () => {
+    const toolhead = { position: [10.004, 20, 5.5, 0], homed_axes: 'xy', axis_minimum: [0, -5, -2, 0], axis_maximum: [300, 300, 320, 0] };
+    const idle = toSnapshot('p1', view({}, { toolhead }), []);
+    expect(idle.motion).toEqual({ position: [10, 20, 5.5], homed: { x: true, y: true, z: false }, min: [0, -5, -2], max: [300, 300, 320] });
+    expect(idle.capabilities.commands.jog).toBe(true);
+    const printing = toSnapshot('p1', view({}, { toolhead, print_stats: { state: 'printing', filename: 'a.gcode' } }), []);
+    expect(printing.motion?.position).toBeNull();
+    expect(printing.capabilities.commands.jog).toBe(false);
+    expect(toSnapshot('p1', view(), []).motion).toBeUndefined();
+  });
+
+  it('passes on the probed bed mesh, and nothing when there is none or it is not a clean grid', () => {
+    const bed_mesh = { profile_name: 'default', mesh_min: [10, 10], mesh_max: [290, 290], probed_matrix: [[0.01234567, -0.05, 0], [0.1, 0, -0.02]] };
+    expect(toSnapshot('p1', view({}, { bed_mesh }), []).bedMesh).toEqual({
+      profile: 'default',
+      min: [10, 10],
+      max: [290, 290],
+      points: [[0.0123, -0.05, 0], [0.1, 0, -0.02]],
+    });
+    expect(toSnapshot('p1', view({}, { bed_mesh: { profile_name: '', mesh_min: [0, 0], mesh_max: [0, 0], probed_matrix: [[]] } }), []).bedMesh).toBeUndefined();
+    expect(toSnapshot('p1', view({}, { bed_mesh: { ...bed_mesh, probed_matrix: [[0, 1], [0]] } }), []).bedMesh).toBeUndefined();
+    expect(toSnapshot('p1', view({}, { bed_mesh: { ...bed_mesh, probed_matrix: [[0, 'x'], [0, 1]] } }), []).bedMesh).toBeUndefined();
+    expect(toSnapshot('p1', view(), []).bedMesh).toBeUndefined();
   });
 });

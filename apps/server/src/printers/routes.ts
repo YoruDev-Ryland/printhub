@@ -86,12 +86,17 @@ const COMMAND_PERMISSION: Record<DriverCommand['kind'], Permission> = {
   gcode: 'console',
   macro: 'control',
   excludeObject: 'control',
+  home: 'control',
+  jog: 'control',
+  motorsOff: 'control',
 };
 
 /** What the audit log keeps of a command: its kind, and for console commands what was sent. */
 function commandDetail(cmd: DriverCommand): Record<string, unknown> {
   if (cmd.kind === 'gcode') return { kind: cmd.kind, script: cmd.script.slice(0, 200) };
   if (cmd.kind === 'macro' || cmd.kind === 'excludeObject') return { kind: cmd.kind, name: cmd.name };
+  if (cmd.kind === 'home') return { kind: cmd.kind, axes: cmd.axes.join('') || 'all' };
+  if (cmd.kind === 'jog') return { kind: cmd.kind, axis: cmd.axis, mm: cmd.mm };
   return { kind: cmd.kind };
 }
 

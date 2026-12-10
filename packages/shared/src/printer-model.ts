@@ -120,6 +120,35 @@ export const PrintObjectSchema = z.object({
 });
 export type PrintObject = z.infer<typeof PrintObjectSchema>;
 
+export const AxisSchema = z.enum(['x', 'y', 'z']);
+export type Axis = z.infer<typeof AxisSchema>;
+/** The furthest one jog may move an axis, in millimetres. */
+export const JOG_MAX_MM = 100;
+
+const xyz = z.tuple([z.number(), z.number(), z.number()]);
+/** Where the toolhead is and how far each axis travels, in millimetres. */
+export const MotionSchema = z.object({
+  /** [x, y, z]; null while a print runs or before the printer has reported it. */
+  position: xyz.nullable(),
+  homed: z.object({ x: z.boolean(), y: z.boolean(), z: z.boolean() }),
+  /** The ends of each axis as [x, y, z]; null when unknown. */
+  min: xyz.nullable(),
+  max: xyz.nullable(),
+});
+export type Motion = z.infer<typeof MotionSchema>;
+
+export const BED_MESH_MAX_SIDE = 64;
+/** The bed's measured height map: how far each probed point sits above (+) or below (-) flat, in millimetres. */
+export const BedMeshSchema = z.object({
+  profile: z.string().max(64).nullable(),
+  /** The bed positions of the first and last probed point, [x, y]. */
+  min: z.tuple([z.number(), z.number()]),
+  max: z.tuple([z.number(), z.number()]),
+  /** Rows from the front of the bed (lowest y) to the back, each from left (lowest x) to right. */
+  points: z.array(z.array(z.number()).min(2).max(BED_MESH_MAX_SIDE)).min(2).max(BED_MESH_MAX_SIDE),
+});
+export type BedMesh = z.infer<typeof BedMeshSchema>;
+
 /** One line of a printer's console: a command sent to it, or what it answered. */
 export const ConsoleLineSchema = z.object({
   /** Epoch ms. */
@@ -152,6 +181,8 @@ export const CapabilitiesSchema = z.object({
     /** Free-form G-code and macros. */
     gcode: z.boolean().optional(),
     excludeObject: z.boolean().optional(),
+    /** Homing and moving the axes; absent from agents older than motion controls. */
+    jog: z.boolean().optional(),
   }),
   /** e.g. "Needs Bambu Developer Mode" */
   readOnlyReason: z.string().nullable(),
@@ -181,6 +212,9 @@ export const PrinterSnapshotSchema = z
     /** The parts of the running print, when the printer can leave single ones out. */
     objects: z.array(PrintObjectSchema).max(MAX_PRINT_OBJECTS).optional(),
     sensors: z.array(SensorSchema).max(MAX_SENSORS).optional(),
+    motion: MotionSchema.optional(),
+    /** The height map in use; absent when the printer has none loaded. */
+    bedMesh: BedMeshSchema.optional(),
     info: PrinterInfoSchema,
     capabilities: CapabilitiesSchema,
     updatedAt: z.iso.datetime(),

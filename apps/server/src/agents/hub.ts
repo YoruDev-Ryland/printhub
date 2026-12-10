@@ -4,7 +4,7 @@ import {
   AGENT_CLOSE,
   AGENT_FEATURE_CONSOLE,
   AGENT_FEATURE_MISSED,
-  CONSOLE_COMMAND_KINDS,
+  commandFeature,
   AGENT_FEATURE_PRINT,
   AGENT_FEATURE_UPDATE,
   AgentToHubSchema,
@@ -231,7 +231,8 @@ export class AgentHub implements AgentLink {
     const conn = this.conns.get(agentId);
     if (!conn) throw new CommandStateError(`${this.agentName(agentId)} agent is not connected`);
     // An older agent would drop a message holding a command it does not know, and the request would time out.
-    if (CONSOLE_COMMAND_KINDS.has(cmd.kind) && !conn.features.includes(AGENT_FEATURE_CONSOLE)) {
+    const feature = commandFeature(cmd.kind);
+    if (feature && !conn.features.includes(feature)) {
       throw new CommandStateError(`Update the Printhub agent on ${this.agentName(agentId)} to use this`);
     }
     const reply = await this.request(conn, 'result', { type: 'command', reqId: randomUUID(), printerId, cmd }, this.timings.commandTimeoutMs, () => new CommandStateError('Agent did not respond'), () => new CommandStateError(`${this.agentName(agentId)} agent disconnected`));

@@ -1,4 +1,4 @@
-import { MAX_PRINT_OBJECTS, MAX_SENSORS, type Fan, type FilamentSlot, type JobProgress, type PrintObject, type PrinterError, type PrinterSnapshot, type Sensor, type Temp, type Tool } from '@printhub/shared';
+import { BED_MESH_MAX_SIDE, MAX_PRINT_OBJECTS, MAX_SENSORS, type BedMesh, type Fan, type FilamentSlot, type JobProgress, type Motion, type PrintObject, type PrinterError, type PrinterSnapshot, type Sensor, type Temp, type Tool } from '@printhub/shared';
 import { offlineSnapshot } from '../driver.js';
 
 /** Everything the driver knows about a Klipper printer, as plain data. toSnapshot() turns it into a PrinterSnapshot. */
@@ -143,6 +143,51 @@ function lanesByTool(status: KlipperView['status']): Map<number, { material: str
   return out;
 }
 
+function triple(v: unknown): [number, number, number] | null {
+  if (!Array.isArray(v) || v.length < 3) return null;
+  const [x, y, z] = v.slice(0, 3).map((n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : null));
+  return x === null || y === null || z === null ? null : [x!, y!, z!];
+}
+
+/** Where the toolhead is. The position is left out while a print runs: it would change with every move. */
+function motion(status: KlipperView['status'], moving: boolean): Motion | undefined {
+  const th = status.toolhead;
+  if (!th || th.homed_axes === undefined) return undefined;
+  const homed = typeof th.homed_axes === 'string' ? th.homed_axes.toLowerCase() : '';
+  return {
+    position: moving ? null : triple(th.position),
+    homed: { x: homed.includes('x'), y: homed.includes('y'), z: homed.includes('z') },
+    min: triple(th.axis_minimum),
+    max: triple(th.axis_maximum),
+  };
+}
+
+function pair(v: unknown): [number, number] | null {
+  if (!Array.isArray(v) || v.length < 2) return null;
+  const [x, y] = v;
+  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null;
+}
+
+/** The loaded height map as probed, or undefined when there is none (or it is not a clean grid). */
+function bedMesh(status: KlipperView['status']): BedMesh | undefined {
+  const bm = status.bed_mesh;
+  if (!bm) return undefined;
+  const rows = bm.probed_matrix;
+  const min = pair(bm.mesh_min);
+  const max = pair(bm.mesh_max);
+  if (!Array.isArray(rows) || rows.length < 2 || rows.length > BED_MESH_MAX_SIDE || !min || !max) return undefined;
+  const width = Array.isArray(rows[0]) ? rows[0].length : 0;
+  if (width < 2 || width > BED_MESH_MAX_SIDE) return undefined;
+  const points: number[][] = [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== width) return undefined;
+    if (!row.every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined;
+    points.push((row as number[]).map((n) => Math.round(n * 10000) / 10000));
+  }
+  const profile = typeof bm.profile_name === 'string' && bm.profile_name.trim() ? bm.profile_name.trim().slice(0, 64) : null;
+  return { profile, min, max, points };
+}
+
 export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: string; label: string }[]): PrinterSnapshot {
   const info = { firmware: v.firmware, latencyMs: v.latencyMs === null ? null : Math.max(0, Math.round(v.latencyMs)), model: null };
   const klippy = v.klippy.state;
@@ -225,6 +270,8 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
     macros: ready ? (v.macros ?? []) : [],
     objects: state === 'printing' || state === 'paused' ? printObjects(s) : [],
     sensors: sensors(s, v.chamberObject),
+    motion: motion(s, state === 'printing' || state === 'paused'),
+    bedMesh: bedMesh(s),
     info,
     capabilities: {
       cameras,
@@ -244,6 +291,7 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
         setLight: ready && v.lightPin !== null,
         gcode: ready,
         excludeObject: ready && s.exclude_object !== undefined,
+        jog: ready && s.toolhead?.homed_axes !== undefined && (state === 'idle' || state === 'finished'),
       },
       readOnlyReason: null,
     },

@@ -6,6 +6,7 @@ import { mockApi, renderApp, signedIn, type ApiMock } from './helpers';
 import { FakeWebSocket } from './fake-ws';
 import { snapshot, summary } from './fixtures';
 import { partLabel } from '../src/pages/printer/PartsPanel';
+import { meshStats, signedMm } from '../src/pages/printer/BedMeshPanel';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -170,5 +171,88 @@ describe('Parts', () => {
     await openPage('/printers/k1', klipper(), klipperSnapshot({ state: 'printing', objects: objects.slice(0, 1) }));
     await screen.findByRole('region', { name: 'Filament' });
     expect(screen.queryByRole('region', { name: 'Parts' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Motion', () => {
+  const motion = { position: [150, 100, 12.5] as [number, number, number], homed: { x: true, y: true, z: false }, min: [0, 0, 0] as [number, number, number], max: [300, 300, 320] as [number, number, number] };
+  const jogging = (o: Partial<PrinterSnapshot> = {}) => {
+    const snap = klipperSnapshot({ motion, ...o });
+    snap.capabilities.commands.jog = o.state === undefined;
+    return snap;
+  };
+
+  it('shows where the toolhead is, moves a homed axis by the picked distance and homes on request', async () => {
+    const { user, calls } = await openPage('/printers/k1', klipper(), jogging(), {
+      'POST /api/printers/k1/commands': () => ({ status: 202, body: null }),
+    });
+    const panel = await screen.findByRole('region', { name: 'Motion' });
+    expect(within(panel).getByText('150.0')).toBeInTheDocument();
+    expect(within(panel).getByText('not homed')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Raise the nozzle from the bed, 10 mm' })).toBeDisabled();
+    await user.click(within(panel).getByRole('button', { name: 'Move left, 10 mm' }));
+    await user.click(within(panel).getByRole('radio', { name: '1 mm' }));
+    await user.click(within(panel).getByRole('button', { name: 'Move back, 1 mm' }));
+    await user.click(within(panel).getByRole('button', { name: 'Home Z' }));
+    await user.click(within(panel).getByRole('button', { name: 'Home all' }));
+    await waitFor(() =>
+      expect(commands(calls)).toEqual([
+        { kind: 'jog', axis: 'x', mm: -10 },
+        { kind: 'jog', axis: 'y', mm: 1 },
+        { kind: 'home', axes: ['z'] },
+        { kind: 'home', axes: [] },
+      ]),
+    );
+  });
+
+  it('asks before turning the motors off', async () => {
+    const { user, calls } = await openPage('/printers/k1', klipper(), jogging(), {
+      'POST /api/printers/k1/commands': () => ({ status: 202, body: null }),
+    });
+    const panel = await screen.findByRole('region', { name: 'Motion' });
+    await user.click(within(panel).getByRole('button', { name: 'Motors off' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Turn the motors off?' });
+    expect(commands(calls)).toEqual([]);
+    await user.click(within(ask).getByRole('button', { name: 'Turn them off' }));
+    await waitFor(() => expect(commands(calls)).toEqual([{ kind: 'motorsOff' }]));
+  });
+
+  it('has no buttons while a print runs, and is hidden from someone who cannot control the printer', async () => {
+    const first = await openPage('/printers/k1', klipper(), jogging({ state: 'printing' }));
+    const panel = await screen.findByRole('region', { name: 'Motion' });
+    expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(panel).getByText(/once the printer is idle/)).toBeInTheDocument();
+    first.unmount();
+    vi.unstubAllGlobals();
+    await openPage('/printers/k1', klipper('viewer'), jogging());
+    await screen.findByRole('region', { name: 'Filament' });
+    expect(screen.queryByRole('region', { name: 'Motion' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Bed mesh', () => {
+  const bedMesh = { profile: 'default', min: [10, 20] as [number, number], max: [290, 280] as [number, number], points: [[-0.11, 0, 0.02], [0.004, 0, 0.042]] };
+
+  it('reads heights with a sign and three decimals', () => {
+    expect(signedMm(0.042)).toBe('+0.042');
+    expect(signedMm(-0.11)).toBe('−0.110');
+    expect(signedMm(-0.0001)).toBe('0.000');
+    expect(meshStats(bedMesh).range).toBeCloseTo(0.152, 5);
+  });
+
+  it('draws the mesh with the back of the bed on top and says how far it is from flat', async () => {
+    await openPage('/printers/k1', klipper('viewer'), klipperSnapshot({ bedMesh }));
+    const panel = await screen.findByRole('region', { name: 'Bed mesh' });
+    expect(within(panel).getByText('0.152')).toBeInTheDocument();
+    expect(within(panel).getByText('default')).toBeInTheDocument();
+    const cells = within(panel).getAllByRole('cell');
+    expect(cells.map((c) => c.textContent)).toEqual(['+0.004', '0.000', '+0.042', '−0.110', '0.000', '+0.020']);
+    expect(cells[3]).toHaveAccessibleName('−0.110 millimetres at X 10, Y 20');
+  });
+
+  it('is not shown for a printer without a mesh', async () => {
+    await openPage('/printers/k1', klipper(), klipperSnapshot());
+    await screen.findByRole('region', { name: 'Filament' });
+    expect(screen.queryByRole('region', { name: 'Bed mesh' })).not.toBeInTheDocument();
   });
 });

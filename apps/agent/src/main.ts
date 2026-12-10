@@ -6,7 +6,7 @@ import { defaultFactories } from '@printhub/drivers';
 import { realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isSea } from 'node:sea';
-import { AGENT_FEATURE_CONSOLE, AGENT_FEATURE_PRINT, AGENT_FEATURE_UPDATE } from '@printhub/shared';
+import { AGENT_FEATURE_CONSOLE, AGENT_FEATURE_MOTION, AGENT_FEATURE_PRINT, AGENT_FEATURE_UPDATE } from '@printhub/shared';
 import { AgentCameras } from './cameras.js';
 import { Go2rtcProcess, detectFfmpeg, go2rtcBinary } from './go2rtc.js';
 import { HubConnection } from './hub-connection.js';
@@ -108,7 +108,7 @@ async function run(args: string[]): Promise<number | null> {
     agentKey: config.agentKey,
     version: VERSION,
     ffmpeg,
-    features: cannotUpdate ? [AGENT_FEATURE_PRINT, AGENT_FEATURE_CONSOLE] : [AGENT_FEATURE_PRINT, AGENT_FEATURE_CONSOLE, AGENT_FEATURE_UPDATE],
+    features: cannotUpdate ? [AGENT_FEATURE_PRINT, AGENT_FEATURE_CONSOLE, AGENT_FEATURE_MOTION] : [AGENT_FEATURE_PRINT, AGENT_FEATURE_CONSOLE, AGENT_FEATURE_MOTION, AGENT_FEATURE_UPDATE],
     ...(lastUpdate ? { lastUpdate } : {}),
     log,
     onStatus: (s) => {

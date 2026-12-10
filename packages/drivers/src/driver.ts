@@ -14,7 +14,10 @@ export type DriverCommand =
   | { kind: 'setLight'; on: boolean }
   | { kind: 'gcode'; script: string }
   | { kind: 'macro'; name: string }
-  | { kind: 'excludeObject'; name: string };
+  | { kind: 'excludeObject'; name: string }
+  | { kind: 'home'; axes: ('x' | 'y' | 'z')[] }
+  | { kind: 'jog'; axis: 'x' | 'y' | 'z'; mm: number }
+  | { kind: 'motorsOff' };
 
 export interface PrintStart {
   jobId: string;
