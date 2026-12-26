@@ -203,6 +203,18 @@ describe('CameraThumb', () => {
 describe('CameraView', () => {
   const camSocket = () => FakeWebSocket.find('/cameras/')!;
 
+  // jsdom decodes no pictures and has no canvas: each decode waits until `decoded()` lets it finish
+  let bitmaps: { decode: ReturnType<typeof vi.fn>; drawImage: ReturnType<typeof vi.fn>; decoded: () => Promise<void> };
+  beforeEach(() => {
+    const waiting: Array<(bitmap: unknown) => void> = [];
+    const decode = vi.fn(() => new Promise((resolve) => waiting.push(resolve)));
+    const drawImage = vi.fn();
+    vi.stubGlobal('createImageBitmap', decode);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);
+    const decoded = () => act(async () => waiting.shift()?.({ width: 1920, height: 1080, close: () => {} }));
+    bitmaps = { decode, drawImage, decoded };
+  });
+
   it('opens go2rtc’s player on the hub’s camera socket, same origin', async () => {
     render(<CameraView printerId="p1" cameraId="chamber" label="Chamber" />);
     await vi.waitFor(() => expect(camSocket()).toBeDefined());
@@ -232,28 +244,29 @@ describe('CameraView', () => {
     expect(camSocket().sent.map((m) => JSON.parse(m))).toContainEqual({ type: 'mjpeg' });
     act(() => camSocket().binary());
     await vi.waitFor(() => expect(screen.queryByLabelText('Connecting to Chamber')).not.toBeInTheDocument());
-    expect(document.querySelector('video-rtc img')!.getAttribute('src')).toMatch(/^blob:/);
+    expect(document.querySelector('video-rtc canvas')).not.toBeNull();
+    expect(document.querySelector('video-rtc img')).toBeNull();
     expect(document.querySelector('video-rtc video')!.getAttribute('poster')).toBeNull();
   });
 
-  it('MJPEG shows one picture at a time: the newest waits for the decode, and replaced blobs are released', async () => {
-    const create = vi.spyOn(URL, 'createObjectURL');
-    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+  it('MJPEG shows one picture at a time: the newest waits for the decode, and the last stays up until then', async () => {
     render(<CameraView printerId="p1" cameraId="chamber" label="Chamber" />);
     await vi.waitFor(() => expect(camSocket()).toBeDefined());
     act(() => camSocket().open());
     act(() => camSocket().binary());
     act(() => camSocket().binary());
     act(() => camSocket().binary());
-    expect(create).toHaveBeenCalledTimes(1); // two arrived mid-decode; only the newest is kept
-    const img = document.querySelector('video-rtc img') as HTMLImageElement;
-    const first = img.src;
-    act(() => void img.dispatchEvent(new Event('load')));
-    expect(create).toHaveBeenCalledTimes(2);
-    expect(revoke).not.toHaveBeenCalledWith(first); // still showing until the next has decoded
-    act(() => void img.dispatchEvent(new Event('load')));
-    expect(revoke).toHaveBeenCalledWith(first);
-    expect(create).toHaveBeenCalledTimes(2);
+    expect(bitmaps.decode).toHaveBeenCalledTimes(1); // two arrived mid-decode; only the newest is kept
+    const canvas = document.querySelector('video-rtc canvas') as HTMLCanvasElement;
+    expect(bitmaps.drawImage).not.toHaveBeenCalled(); // nothing is painted, or cleared, before a decode ends
+    await bitmaps.decoded();
+    expect(bitmaps.drawImage).toHaveBeenCalledTimes(1);
+    expect([canvas.width, canvas.height]).toEqual([1920, 1080]);
+    expect(bitmaps.decode).toHaveBeenCalledTimes(2);
+    await bitmaps.decoded();
+    expect(bitmaps.drawImage).toHaveBeenCalledTimes(2);
+    expect(bitmaps.decode).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('video-rtc canvas')).toBe(canvas);
   });
 
   it('falls back from MSE to MJPEG when the hub reports an error (MJPEG sources)', async () => {
@@ -264,7 +277,7 @@ describe('CameraView', () => {
     }
     vi.stubGlobal('MediaSource', FakeMediaSource);
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x'); // the video's media source
     render(<CameraView printerId="p1" cameraId="chamber" label="Chamber" />);
     await vi.waitFor(() => expect(camSocket()).toBeDefined());
     act(() => camSocket().open());
@@ -300,14 +313,14 @@ describe('CameraView', () => {
     const first = camSocket();
     act(() => first.open());
     act(() => first.binary());
-    const picture = document.querySelector('video-rtc img');
+    const picture = document.querySelector('video-rtc canvas');
     expect(picture).not.toBeNull();
     act(() => first.serverClose(1011));
     // no message, no spinner, and the picture is still there while it reconnects
     await vi.waitFor(() => expect(camSocket()).not.toBe(first), { timeout: 2_000 });
     expect(screen.queryByText('Camera unavailable')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Connecting to Chamber')).not.toBeInTheDocument();
-    expect(document.querySelector('video-rtc img')).toBe(picture);
+    expect(document.querySelector('video-rtc canvas')).toBe(picture);
     // a second quiet reconnect, then the message with one retry a few seconds later
     const second = camSocket();
     act(() => second.serverClose(1011));
@@ -315,7 +328,7 @@ describe('CameraView', () => {
     const third = camSocket();
     act(() => third.serverClose(1011));
     expect(await screen.findByText('Camera unavailable')).toBeInTheDocument();
-    expect(document.querySelector('video-rtc img')).toBeNull();
+    expect(document.querySelector('video-rtc canvas')).toBeNull();
     await vi.waitFor(() => expect(camSocket()).not.toBe(third), { timeout: 5_000 });
     const fourth = camSocket();
     act(() => fourth.serverClose(1011));

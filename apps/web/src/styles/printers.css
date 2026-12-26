@@ -96,11 +96,11 @@
   display: block;
 }
 .camview-media video,
-.camview-media video-rtc img {
+.camview-media video-rtc canvas {
   object-fit: contain;
 }
 .camview-cover .camview-media video,
-.camview-cover .camview-media video-rtc img {
+.camview-cover .camview-media video-rtc canvas {
   object-fit: cover;
 }
 .camview-over {
