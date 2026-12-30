@@ -37,9 +37,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      # Node 24.24.0's Intel Mac binary has no room for the injected agent, and the result won't start
+      # (nodejs/node#68460). Only that build stays on 24.23.0, until a fixed Node 24 is out.
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.os == 'macos-15-intel' && '24.23.0' || '' }}
+          node-version-file: ${{ matrix.os != 'macos-15-intel' && '.nvmrc' || '' }}
           cache: npm
       - run: npm ci
       - name: Build the executable and zip
