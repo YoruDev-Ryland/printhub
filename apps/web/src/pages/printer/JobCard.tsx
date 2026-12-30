@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import type { JobView, PrinterSnapshot, PrinterSummary } from '@printhub/shared';
-import { BedConfirm } from '../../components/BedConfirm';
 import { AlertIcon } from '../../components/Icons';
 import { LayerBar } from '../../components/LayerBar';
 import { jobThumbnailUrl } from '../../lib/api';
 import { formatFinishTime, formatRemaining, wholePct } from '../../lib/fleet';
-import { useBedWaiting } from '../../lib/queue';
 import { OUTSIDE_LINE, SENDING_LINE, STARTING_LINE, isPreparing, startedBy, useDismissedJobs } from '../../lib/jobs';
 
 function Fact({ value, label }: { value: string; label: string }) {
@@ -61,7 +59,6 @@ export function JobCard({
   action?: ReactNode;
 }) {
   const { isDismissed, dismiss } = useDismissedJobs();
-  const queueWaitsOnBed = useBedWaiting(printer);
   if (!snapshot) {
     return (
       <section className="panel panel-pad pd-job" aria-label="Job" aria-busy="true">
@@ -69,11 +66,6 @@ export function JobCard({
       </section>
     );
   }
-  // A queued print waits on someone confirming this bed: offer it where the bed state is shown.
-  const bedConfirm =
-    queueWaitsOnBed && !snapshot.capabilities.readOnlyReason && (snapshot.state === 'idle' || snapshot.state === 'finished') ? (
-      <BedConfirm printerId={printer.id} snapshot={snapshot} />
-    ) : null;
   const active = printer.activeJob;
   const failed = active?.status === 'start_failed' && !isDismissed(active.id) ? active : null;
   const notice = failed && <StartFailed job={failed} onDismiss={() => dismiss(failed.id)} />;
@@ -117,12 +109,7 @@ export function JobCard({
               )}
             </p>
           </div>
-          {state !== 'offline' && (bedConfirm || action) && (
-            <div className="pd-job-acts">
-              {bedConfirm}
-              {action}
-            </div>
-          )}
+          {state !== 'offline' && action}
         </div>
       </section>
     );
@@ -160,12 +147,7 @@ export function JobCard({
         )}
         {job.filamentUsedG !== null && <Fact value={`${Math.round(job.filamentUsedG)} g`} label="filament" />}
       </div>
-      {state === 'finished' && (bedConfirm || action) && (
-        <div className="pd-job-foot pd-job-acts">
-          {bedConfirm}
-          {action}
-        </div>
-      )}
+      {state === 'finished' && action && <div className="pd-job-foot">{action}</div>}
     </section>
   );
 }

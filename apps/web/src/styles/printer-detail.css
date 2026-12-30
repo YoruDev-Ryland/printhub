@@ -987,13 +987,6 @@ span.pd-camera {
   color: var(--ink2);
   font-size: 12px;
 }
-.pd-job-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--s2);
-}
 
 /* ---------- spools ---------- */
 .pd-slot-low .num {

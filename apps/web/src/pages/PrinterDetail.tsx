@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useOutletContext, useParams } from 'react-router';
 import { can, type PrinterSnapshot, type PrinterSummary } from '@printhub/shared';
+import { BedConfirm } from '../components/BedConfirm';
 import { EmptyState } from '../components/EmptyState';
 import { FormError } from '../components/Field';
 import { StopIcon } from '../components/Icons';
@@ -11,7 +12,7 @@ import { BUSY_LABEL, usePrinterCommand } from '../lib/commands';
 import { driverLabel } from '../lib/fleet';
 import { usePrintersLive } from '../lib/fleet-live';
 import { canControlJob, isPreparing } from '../lib/jobs';
-import { useQueue } from '../lib/queue';
+import { useBedWaiting, useQueue } from '../lib/queue';
 import { useCurrentUser } from '../lib/session';
 
 /** What every printer tab gets from the page around it. */
@@ -120,6 +121,22 @@ function HeaderActions({ printer, snapshot }: { printer: PrinterSummary; snapsho
         confirmLabel="Stop printer"
         onConfirm={() => cmd.send('estop')}
       />
+    </div>
+  );
+}
+
+/**
+ * "Confirm bed clear", where the job actions sit during a print, so it is on every tab: while the bed isn't confirmed
+ * clear, or while a queued print waits for someone to confirm it.
+ */
+function HeaderBedConfirm({ printer, snapshot }: { printer: PrinterSummary; snapshot: PrinterSnapshot }) {
+  const queueWaits = useBedWaiting(printer);
+  if (snapshot.state !== 'idle' && snapshot.state !== 'finished') return null;
+  if (snapshot.bedClear && !queueWaits) return null;
+  if (isPreparing(printer.activeJob) || snapshot.capabilities.readOnlyReason || !can(printer.grant, 'confirmBedClear')) return null;
+  return (
+    <div className="pd-acts-wrap">
+      <BedConfirm printerId={printer.id} snapshot={snapshot} className="btn btn-primary" />
     </div>
   );
 }
@@ -265,6 +282,7 @@ export function PrinterDetail() {
           </p>
         </div>
         {snapshot && <HeaderActions printer={printer} snapshot={snapshot} />}
+        {snapshot && <HeaderBedConfirm key={printer.id} printer={printer} snapshot={snapshot} />}
       </div>
       <Tabs printer={printer} />
       <Outlet context={context} />

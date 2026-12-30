@@ -298,9 +298,8 @@ describe('Bed confirmation for the queue', () => {
     expect(within(card).queryByRole('button', { name: 'Confirm bed clear' })).not.toBeInTheDocument();
   });
 
-  it('the printer page shows it on the bed line', async () => {
+  it('the printer page shows it once', async () => {
     await renderFleet('operator', [waitingOnBed('p2s')], '/printers/p2s');
-    const job = await screen.findByRole('region', { name: 'Job' });
-    expect(await within(job).findByRole('button', { name: 'Confirm bed clear' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Confirm bed clear' })).toBeInTheDocument();
   });
 });

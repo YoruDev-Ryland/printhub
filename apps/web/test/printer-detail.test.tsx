@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JobView, PrinterAccessEntry, PrinterSnapshot, PrinterSummary, TempSample } from '@printhub/shared';
 import { mockApi, renderApp, signedIn, type ApiMock } from './helpers';
@@ -111,6 +111,38 @@ describe('Printer detail page', () => {
     await renderDetail('/printers/c5', [summary('c5', 'Creator 5 Pro', 'viewer', true)], [snapshot('c5', { state: 'idle', job: null })]);
     await screen.findByText('Not printing');
     expect(screen.queryByRole('button', { name: 'Emergency stop' })).not.toBeInTheDocument();
+  });
+
+  const confirmBed = () => screen.queryByRole('button', { name: 'Confirm bed clear' });
+
+  it.each(['finished', 'idle'] as const)('confirms the bed of a printer that is %s, from any tab, until it is clear', async (state) => {
+    const snap = snapshot('c5', { state, bedClear: false });
+    const { calls, ws } = await renderDetail('/printers/c5/access', [summary('c5', 'Creator 5 Pro')], [snap]);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Confirm bed clear' }));
+    expect(posted(calls)).toEqual([{ kind: 'confirmBedClear' }]);
+    act(() => ws.message({ type: 'snapshot', snapshot: snapshot('c5', { state: 'idle', bedClear: true, job: null }) }));
+    expect(confirmBed()).not.toBeInTheDocument();
+  });
+
+  it('shows why the bed could not be confirmed', async () => {
+    await renderDetail('/printers/c5', [summary('c5', 'Creator 5 Pro', 'operator')], [snapshot('c5', { state: 'finished', bedClear: false })], {
+      'POST /api/printers/c5/commands': () => ({ status: 409, body: { error: 'Printer is not connected' } }),
+    });
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Confirm bed clear' }));
+    expect(await screen.findByText('Printer is not connected')).toBeInTheDocument();
+  });
+
+  it('offers no bed confirmation to a viewer, during a print, or once the bed is clear', async () => {
+    const { ws } = await renderDetail('/printers/c5', [summary('c5', 'Creator 5 Pro', 'operator')], [snapshot('c5', { bedClear: false })]);
+    await screen.findByText('part.gcode');
+    expect(confirmBed()).not.toBeInTheDocument();
+    act(() => ws.message({ type: 'snapshot', snapshot: snapshot('c5', { state: 'idle', bedClear: true, job: null }) }));
+    await screen.findByText('Bed is clear');
+    expect(confirmBed()).not.toBeInTheDocument();
+    cleanup();
+    await renderDetail('/printers/c5', [summary('c5', 'Creator 5 Pro', 'viewer')], [snapshot('c5', { state: 'finished', bedClear: false })]);
+    await screen.findByText('part.gcode');
+    expect(confirmBed()).not.toBeInTheDocument();
   });
 
   it('sets a tool temperature: T3 to 210 posts setTemp for tool 3', async () => {
