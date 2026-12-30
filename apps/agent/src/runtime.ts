@@ -207,7 +207,7 @@ export class AgentRuntime {
     }
     let driver: PrinterDriver;
     try {
-      driver = factory({ id: printer.id, config: printer.config, secrets: printer.secrets, log: prefixed(this.log, `printer ${printer.id}`) });
+      driver = factory({ id: printer.id, config: printer.config, secrets: printer.secrets, log: prefixed(this.log, `printer ${printer.id}`), loopbackCameras: true });
     } catch (err) {
       this.log.error(`printer ${printer.id}: ${errorText(err)}`);
       return unavailable(`The ${printer.driver} driver could not be created`, "Check the printer's settings in Printhub", true);

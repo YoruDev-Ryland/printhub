@@ -9,7 +9,8 @@ export interface KlipperView {
   nozzleDiameters: (number | null)[];
   fileMeta: { estimatedTimeS: number | null; layerCount: number | null; gramsPerMm?: number | null } | null;
   chamberObject: string | null;
-  lightPin: string | null;
+  /** The Klipper object of the light: an `output_pin …` or a `led …`. */
+  lightObject: string | null;
   /** Names of the printer's visible macros. */
   macros?: string[];
   bedClear: boolean;
@@ -19,6 +20,8 @@ export interface KlipperView {
   latencyMs: number | null;
 }
 
+/** The Klipper object only Snapmaker's firmware has: the filament in each toolhead and the settings of the next print. */
+export const SNAPMAKER_FILAMENT_OBJECT = 'print_task_config';
 const KLIPPY_ACTION = 'Restart the firmware from Fluidd or Mainsail';
 /** Grams in a millimetre of 1.75 mm filament at 1.25 g/cm³ (between PLA and PETG): used when the file doesn't say. */
 export const TYPICAL_GRAMS_PER_MM = 0.003;
@@ -87,6 +90,41 @@ function sensors(status: KlipperView['status'], chamberObject: string | null): S
     out.push({ id: id.slice(0, 64), label: id.replace(/_/g, ' ').slice(0, 64), tempC: round1(tempC) });
   }
   return out.slice(0, MAX_SENSORS);
+}
+
+const named = (v: unknown): string | null => {
+  const s = str(v)?.trim();
+  return s && s.toUpperCase() !== 'NONE' ? s : null;
+};
+
+/**
+ * What a Snapmaker says is loaded in each toolhead (`print_task_config`: read from the spool's tag, or picked on its
+ * screen). A toolhead without filament is left empty, although the printer remembers what was in it last.
+ */
+function snapmakerFilaments(status: KlipperView['status']): Map<number, { material: string | null; colorHex: string | null; brand: string | null }> {
+  const out = new Map<number, { material: string | null; colorHex: string | null; brand: string | null }>();
+  const cfg = status[SNAPMAKER_FILAMENT_OBJECT];
+  if (!cfg || !Array.isArray(cfg.filament_type)) return out;
+  const at = (field: unknown, i: number): unknown => (Array.isArray(field) ? field[i] : undefined);
+  cfg.filament_type.forEach((type: unknown, i) => {
+    const material = named(type)?.slice(0, 32) ?? null;
+    if (material === null || at(cfg.filament_exist, i) === false) return;
+    const color = HEX.exec(str(at(cfg.filament_color_rgba, i)) ?? '');
+    out.set(i, { material, colorHex: color ? `#${color[1]!.toLowerCase()}` : null, brand: named(at(cfg.filament_vendor, i))?.slice(0, 64) ?? null });
+  });
+  return out;
+}
+
+/** Whether the light is on, or null when the printer hasn't said. A `led` is on when any channel of any of its lamps is. */
+function lightState(v: KlipperView): boolean | null {
+  const obj = v.lightObject ? v.status[v.lightObject] : undefined;
+  if (!obj) return null;
+  if (v.lightObject!.startsWith('led ')) {
+    const lamps = obj.color_data;
+    return Array.isArray(lamps) ? lamps.flat().some((c) => (num(c) ?? 0) > 0) : null;
+  }
+  const value = num(obj.value);
+  return value === null ? null : value > 0;
 }
 
 /** The corners of a part's outline as [minX, minY, maxX, maxY], or null when the printer gave no usable outline. */
@@ -210,13 +248,14 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
     };
   });
   const lanes = lanesByTool(s);
+  const loaded = snapmakerFilaments(s);
   const slots: FilamentSlot[] = tools.map((t) => ({
     id: `tool-${t.index}`,
     source: { kind: 'toolhead', unit: t.index },
-    material: lanes.get(t.index)?.material ?? null,
-    colorHex: lanes.get(t.index)?.colorHex ?? null,
+    material: (loaded.get(t.index) ?? lanes.get(t.index))?.material ?? null,
+    colorHex: (loaded.get(t.index) ?? lanes.get(t.index))?.colorHex ?? null,
     remainingPct: null,
-    brand: null,
+    brand: loaded.get(t.index)?.brand ?? null,
     feedsTool: t.index,
     active: t.active,
   }));
@@ -247,8 +286,6 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
   }
 
   const ready = klippy === 'ready';
-  const lightObj = v.lightPin ? s[`output_pin ${v.lightPin}`] : undefined;
-  const lightValue = num(lightObj?.value);
   const speedFactor = num(s.gcode_move?.speed_factor);
   const chamberObj = v.chamberObject ? s[v.chamberObject] : undefined;
 
@@ -266,7 +303,7 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
     error,
     fans: fans(s),
     speedFactorPct: speedFactor === null ? null : Math.round(speedFactor * 100),
-    light: v.lightPin && lightValue !== null ? lightValue > 0 : null,
+    light: lightState(v),
     macros: ready ? (v.macros ?? []) : [],
     objects: state === 'printing' || state === 'paused' ? printObjects(s) : [],
     sensors: sensors(s, v.chamberObject),
@@ -277,7 +314,7 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
       cameras,
       cameraHint: null,
       chamberTemp: v.chamberObject !== null,
-      light: v.lightPin !== null,
+      light: v.lightObject !== null,
       speedProfiles: false,
       commands: {
         pauseResume: ready,
@@ -288,7 +325,7 @@ export function toSnapshot(printerId: string, v: KlipperView, cameras: { id: str
         start: ready,
         setFan: ready && s.fan !== undefined,
         setSpeed: ready,
-        setLight: ready && v.lightPin !== null,
+        setLight: ready && v.lightObject !== null,
         gcode: ready,
         excludeObject: ready && s.exclude_object !== undefined,
         jog: ready && s.toolhead?.homed_axes !== undefined && (state === 'idle' || state === 'finished'),

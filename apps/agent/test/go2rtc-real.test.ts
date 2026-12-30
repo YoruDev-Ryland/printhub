@@ -16,11 +16,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { SIM_CAMERA_SOURCE } from '@printhub/drivers';
+import { MoonrakerDriver, SIM_CAMERA_SOURCE } from '@printhub/drivers';
 import { Go2rtcProcess, streamName, type Go2rtcClient } from '../src/go2rtc.js';
 import { HUB_GO2RTC_CONFIG, Go2rtcClient as HubGo2rtcClient } from '../../server/src/cameras/go2rtc.js';
 import { LocalCameraBackend } from '../../server/src/cameras/backend.js';
 import type { Logger } from '../src/log.js';
+import { FakeMoonraker } from '../../../packages/drivers/test/support/fake-moonraker.js';
 
 const AGENT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -203,6 +204,36 @@ describe.skipIf(process.platform === 'win32')('agent go2rtc, real pinned binary'
     expect(jpeg.subarray(0, 2).toString('hex')).toBe('ffd8');
     const ws = await openWs(client.wsUrl(name), client.headers);
     expect((await firstMjpegFrame(ws)).subarray(0, 2).toString('hex')).toBe('ffd8');
+  }, 30_000);
+
+  it('a Snapmaker’s own camera, asleep at first: frame and a moving ws stream through the agent go2rtc', async () => {
+    // The same picture with a counter in a comment segment, so each one differs.
+    const picture = (n: number) => Buffer.concat([JPEG.subarray(0, 2), Buffer.from([0xff, 0xfe, 0, 4, n >> 8, n & 0xff]), JPEG.subarray(2)]);
+    const f = await FakeMoonraker.start({ extraStatus: { print_task_config: {} } });
+    cleanups.push(() => f.stop());
+    f.monitor = { jpeg: picture(0), writtenAt: Date.now() - 3_600_000 };
+    let n = 0;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    f.onWake = () => {
+      timer ??= setTimeout(() => (timer = setInterval(() => (f.monitor = { jpeg: picture(++n), writtenAt: Date.now() }), 200)), 2_000);
+    };
+    cleanups.push(() => clearInterval(timer));
+    const d = new MoonrakerDriver('u1', { host: '127.0.0.1', port: f.port, tls: false }, {}, undefined, { loopbackCameras: true });
+    cleanups.push(() => d.stop());
+    await d.start();
+    for (let i = 0; i < 100 && d.snapshot().capabilities.cameras.length === 0; i++) await sleep(20);
+    const [cam] = d.snapshot().capabilities.cameras;
+    const name = streamName('u1', cam!.id);
+    await client.ensureStream(name, d.cameraSource(cam!.id)!);
+    const res = await client.frame(name, AbortSignal.timeout(7_500)); // the agent's own limit
+    expect(res.status).toBe(200);
+    expect(Buffer.from(await res.arrayBuffer()).subarray(0, 2).toString('hex')).toBe('ffd8');
+    const ws = await openWs(client.wsUrl(name), client.headers);
+    const seen = new Set<string>();
+    ws.on('message', (data, binary) => binary && seen.add((data as Buffer).toString('base64')));
+    ws.send(JSON.stringify({ type: 'mjpeg' }));
+    await sleep(3_000);
+    expect(seen.size).toBeGreaterThan(9); // about five a second
   }, 30_000);
 
   it('rtsp server stays closed: nothing listens on :8554', async () => {

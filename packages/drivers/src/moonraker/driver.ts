@@ -13,8 +13,9 @@ import {
 import { printerFileName } from '../print-name.js';
 import { uploadGcode } from './upload.js';
 import { moonrakerConfigSchema, type MoonrakerConfig, type MoonrakerSecrets } from './config.js';
-import { num, toSnapshot, type KlipperView } from './mapping.js';
+import { num, SNAPMAKER_FILAMENT_OBJECT, toSnapshot, type KlipperView } from './mapping.js';
 import { MoonrakerAuthError, MoonrakerRpc, MoonrakerRpcError } from './rpc.js';
+import { StillCamera } from './still-camera.js';
 
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_CAP_MS = 30_000;
@@ -48,10 +49,23 @@ interface Webcam {
   uid?: unknown;
   service?: unknown;
   stream_url?: unknown;
+  snapshot_url?: unknown;
   enabled?: unknown;
 }
 /** Moonraker webcam services whose stream_url is an HTTP MJPEG stream (go2rtc's http source ingests those directly). */
 const MJPEG_SERVICES = new Set(['mjpegstreamer', 'mjpegstreamer-adaptive', 'uv4l-mjpeg']);
+/**
+ * Services of camera-streamer, whose own stream_url is a web page or WebRTC. It also serves plain MJPEG, as
+ * `stream.mjpg` next to the `snapshot.jpg` it is listed with.
+ */
+const CAMERA_STREAMER_SERVICES = new Set(['webrtc-camerastreamer', 'iframe', 'mjpegstreamer-adaptive']);
+const CAMERA_STREAMER_SNAPSHOT = /\/snapshot\.jpg$/;
+/** The light and the chamber sensor of a Snapmaker U1. */
+const SNAPMAKER_LIGHT = 'led cavity_led';
+const SNAPMAKER_CHAMBER = 'temperature_sensor cavity';
+const STOCK_CAMERA = { id: 'snapmaker', label: 'Chamber' };
+const STOCK_CAMERA_PATH = '/server/files/camera/monitor.jpg';
+const STOCK_CAMERA_HINT = "Connect this printer through an agent to see its camera";
 const TEMP_MAX_SANE_C = 1000;
 /** How long a console command may take to be refused before it counts as accepted: it may run for minutes. */
 const SCRIPT_REFUSAL_MS = 1_500;
@@ -99,7 +113,10 @@ export class MoonrakerDriver implements PrinterDriver {
   private extruders: string[] = [];
   private nozzleDiameters: (number | null)[] = [];
   private chamberObject: string | null = null;
-  private lightPin: string | null = null;
+  private lightObject: string | null = null;
+  private snapmaker = false;
+  /** Relays the camera of a Snapmaker whose own firmware runs it; null where go2rtc could not reach the relay. */
+  private readonly stockCamera: StillCamera | null;
   private fileMeta: KlipperView['fileMeta'] = null;
   private metaFor = '';
   private bedClear = false;
@@ -109,13 +126,23 @@ export class MoonrakerDriver implements PrinterDriver {
   private lastPrintState: string | null = null;
   private firmware: string | null = null;
   private latencyMs: number | null = null;
+  private cameraReq = 0;
 
   constructor(
     readonly printerId: string,
     private readonly config: MoonrakerConfig,
     private readonly secrets: MoonrakerSecrets,
     private readonly log: DriverLog = NOOP_LOG,
-  ) {}
+    opts: { loopbackCameras?: boolean } = {},
+  ) {
+    this.stockCamera = opts.loopbackCameras
+      ? new StillCamera({
+          url: `${config.tls ? 'https' : 'http'}://${config.host}:${config.port}${STOCK_CAMERA_PATH}`,
+          headers: secrets.apiKey ? { 'X-Api-Key': secrets.apiKey } : {},
+          wake: () => this.wakeStockCamera(),
+        })
+      : null;
+  }
 
   async start(): Promise<void> {
     if (this.running) return;
@@ -130,6 +157,7 @@ export class MoonrakerDriver implements PrinterDriver {
     if (this.emitTimer) clearTimeout(this.emitTimer);
     this.retryTimer = this.emitTimer = null;
     this.link = 'offline';
+    this.stockCamera?.stop();
   }
 
   onSnapshot(listener: (s: PrinterSnapshot) => void): () => void {
@@ -207,8 +235,12 @@ export class MoonrakerDriver implements PrinterDriver {
         if (!Number.isFinite(cmd.pct) || cmd.pct < 10 || cmd.pct > 300) throw new CommandStateError('Speed must be 10-300 %');
         return gcode(`M220 S${Math.round(cmd.pct)}`);
       case 'setLight':
-        need(caps.setLight && this.lightPin !== null, 'Light control');
-        return gcode(`SET_PIN PIN=${this.lightPin} VALUE=${cmd.on ? 1 : 0}`);
+        need(caps.setLight && this.lightObject !== null, 'Light control');
+        if (this.lightObject!.startsWith('led ')) {
+          const v = cmd.on ? 1 : 0;
+          return gcode(`SET_LED LED=${this.lightObject!.slice('led '.length)} RED=${v} GREEN=${v} BLUE=${v} WHITE=${v}`);
+        }
+        return gcode(`SET_PIN PIN=${this.lightObject!.slice('output_pin '.length)} VALUE=${cmd.on ? 1 : 0}`);
       case 'gcode': {
         need(caps.gcode === true, 'The console');
         const script = cmd.script.trim();
@@ -349,17 +381,41 @@ export class MoonrakerDriver implements PrinterDriver {
   }
 
   cameraSource(cameraId: string): string | null {
+    if (cameraId === STOCK_CAMERA.id && this.usesStockCamera()) return this.stockCamera?.source ?? null;
     return this.cameras.find((c) => c.id === cameraId)?.url ?? null;
   }
 
   snapshot(): PrinterSnapshot {
     if (this.link === 'auth') return { ...offlineSnapshot(this.printerId), state: 'error', error: AUTH_ERROR };
     if (this.link === 'offline') return offlineSnapshot(this.printerId);
-    return toSnapshot(
-      this.printerId,
-      this.view(),
-      this.cameras.map(({ id, label }) => ({ id, label })),
-    );
+    const stock = this.usesStockCamera();
+    const cameras = stock && this.stockCamera?.source ? [STOCK_CAMERA] : this.cameras.map(({ id, label }) => ({ id, label }));
+    const snap = toSnapshot(this.printerId, this.view(), cameras);
+    if (stock && !this.stockCamera) snap.capabilities.cameraHint = STOCK_CAMERA_HINT;
+    return snap;
+  }
+
+  /** A Snapmaker that lists no camera we can show runs its own firmware's: stills it writes once asked to. */
+  private usesStockCamera(): boolean {
+    return this.snapmaker && this.cameras.length === 0;
+  }
+
+  /** What Snapmaker's own app sends. The camera then writes a few pictures a second for some minutes. */
+  private async wakeStockCamera(): Promise<void> {
+    const rpc = this.rpc;
+    if (!rpc || this.link !== 'online') return;
+    await rpc.request('camera.start_monitor', { domain: 'lan', interval: 0, req_id: ++this.cameraReq }, { timeoutMs: 15_000 });
+  }
+
+  private async startStockCamera(): Promise<void> {
+    try {
+      await this.stockCamera!.start();
+      if (!this.running) this.stockCamera!.stop();
+      else this.scheduleEmit();
+    } catch (err) {
+      this.log.warn(`The camera relay could not start (${(err as NodeJS.ErrnoException).code ?? 'error'})`);
+      this.stockCamera!.stop();
+    }
   }
 
   // ---- connection lifecycle ----
@@ -544,10 +600,11 @@ export class MoonrakerDriver implements PrinterDriver {
     const has = new Set(objects);
     const extruders = objects.filter((o) => /^extruder\d*$/.test(o)).sort((a, b) => extruderIndex(a) - extruderIndex(b));
     // Prefer a heated chamber (it has a target) over a bare sensor.
-    const chamberObject = ['heater_generic chamber', 'temperature_sensor chamber'].find((o) => has.has(o)) ?? null;
+    const chamberObject = ['heater_generic chamber', 'temperature_sensor chamber', SNAPMAKER_CHAMBER].find((o) => has.has(o)) ?? null;
     const pins = objects.filter((o) => o.startsWith('output_pin ')).map((o) => o.slice('output_pin '.length));
     const configured = this.config.lightPin?.replace(/^output_pin\s+/, '');
     const lightPin = configured !== undefined ? (pins.includes(configured) ? configured : null) : (pins.find((p) => /light|led/i.test(p)) ?? null);
+    const lightObject = configured === undefined && has.has(SNAPMAKER_LIGHT) ? SNAPMAKER_LIGHT : lightPin === null ? null : `output_pin ${lightPin}`;
 
     const cfg = await rpc.request<{ status?: Status }>('printer.objects.query', { objects: { configfile: ['settings'] } });
     const settings = isRecord(cfg.status?.configfile?.settings) ? (cfg.status.configfile.settings as Record<string, unknown>) : {};
@@ -582,7 +639,8 @@ export class MoonrakerDriver implements PrinterDriver {
     want('fan', ['speed']);
     for (const o of objects) if (o.startsWith('fan_generic ')) want(o, ['speed']);
     if (chamberObject) want(chamberObject, ['temperature', 'target']);
-    if (lightPin) want(`output_pin ${lightPin}`, ['value']);
+    if (lightObject) want(lightObject, lightObject.startsWith('led ') ? ['color_data'] : ['value']);
+    want(SNAPMAKER_FILAMENT_OBJECT, ['filament_type', 'filament_vendor', 'filament_color_rgba', 'filament_exist']);
     const res = await rpc.request<{ status?: Status }>('printer.objects.subscribe', { objects: sub });
     if (gen !== this.gen || seq !== this.klippySeq) return;
 
@@ -590,7 +648,9 @@ export class MoonrakerDriver implements PrinterDriver {
     this.extruders = extruders;
     this.nozzleDiameters = nozzleDiameters;
     this.chamberObject = chamberObject;
-    this.lightPin = lightPin;
+    this.lightObject = lightObject;
+    this.snapmaker = has.has(SNAPMAKER_FILAMENT_OBJECT);
+    if (this.snapmaker && this.stockCamera && !this.stockCamera.source) void this.startStockCamera();
     this.macros = macros;
     this.statusChanged(gen);
   }
@@ -615,7 +675,9 @@ export class MoonrakerDriver implements PrinterDriver {
       if (!isRecord(w) || w.enabled === false) continue;
       const name = typeof w.name === 'string' ? w.name : '';
       const service = typeof w.service === 'string' ? w.service : '';
-      if (!MJPEG_SERVICES.has(service)) {
+      const snapshot = typeof w.snapshot_url === 'string' ? w.snapshot_url : '';
+      const streamer = CAMERA_STREAMER_SERVICES.has(service) && CAMERA_STREAMER_SNAPSHOT.test(snapshot);
+      if (!streamer && !MJPEG_SERVICES.has(service)) {
         if (!this.warnedServices.has(service)) {
           this.warnedServices.add(service);
           this.log.warn(`Skipping a webcam: service "${service}" is not an MJPEG stream`);
@@ -624,7 +686,7 @@ export class MoonrakerDriver implements PrinterDriver {
       }
       let url: string;
       try {
-        const u = new URL(String(w.stream_url ?? ''), base);
+        const u = new URL(streamer ? snapshot.replace(CAMERA_STREAMER_SNAPSHOT, '/stream.mjpg') : String(w.stream_url ?? ''), base);
         // The URL becomes a go2rtc source, which also understands exec:, file:, rtsp: and more. The printer's config is
         // a weaker trust boundary than the hub, so only plain HTTP(S) MJPEG gets through.
         if (u.protocol !== 'http:' && u.protocol !== 'https:') {
@@ -732,7 +794,7 @@ export class MoonrakerDriver implements PrinterDriver {
       nozzleDiameters: this.nozzleDiameters,
       fileMeta: this.fileMeta,
       chamberObject: this.chamberObject,
-      lightPin: this.lightPin,
+      lightObject: this.lightObject,
       macros: this.macros,
       bedClear: this.bedClear,
       finishAcknowledged: this.finishAcknowledged,
@@ -769,7 +831,7 @@ export class MoonrakerDriver implements PrinterDriver {
 }
 
 export const moonrakerDriverFactory: DriverFactory = Object.assign(
-  ({ id, config, secrets, log }: Parameters<DriverFactory>[0]) =>
-    new MoonrakerDriver(id, moonrakerConfigSchema.parse(config), { apiKey: secrets.apiKey || undefined }, log),
+  ({ id, config, secrets, log, loopbackCameras }: Parameters<DriverFactory>[0]) =>
+    new MoonrakerDriver(id, moonrakerConfigSchema.parse(config), { apiKey: secrets.apiKey || undefined }, log, { loopbackCameras }),
   { configSchema: moonrakerConfigSchema },
 );

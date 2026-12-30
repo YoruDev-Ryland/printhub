@@ -64,6 +64,8 @@ export type DriverFactory = ((printer: {
   config: unknown;
   secrets: Record<string, string>;
   log?: DriverLog;
+  /** go2rtc runs on this machine, so a camera source may be a loopback address (agents; the hub's runs elsewhere). */
+  loopbackCameras?: boolean;
 }) => PrinterDriver) & {
   /** Optional config validator (e.g. a zod schema) used to reject bad configs at creation time. */
   configSchema?: { safeParse(input: unknown): { success: true } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } };

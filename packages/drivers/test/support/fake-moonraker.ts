@@ -83,6 +83,7 @@ export class FakeMoonraker {
     let self: FakeMoonraker | undefined;
     const http = createServer((req, res) => {
       if (self && req.method === 'POST' && req.url === '/server/files/upload') void self.onUpload(req, res);
+      else if (self?.monitor && req.method === 'GET' && req.url === '/server/files/camera/monitor.jpg') self.onMonitor(req, res);
       else {
         res.statusCode = 404;
         res.end();
@@ -141,6 +142,20 @@ export class FakeMoonraker {
   /** Push a console answer from Klipper to every client. */
   gcodeResponse(text: string): void {
     for (const c of this.clients) this.send(c.ws, { jsonrpc: '2.0', method: 'notify_gcode_response', params: [text] });
+  }
+
+  /** The still picture of a Snapmaker's own camera, or null for a printer without one. */
+  monitor: { jpeg: Buffer; writtenAt: number } | null = null;
+  /** Called when a client asks for the camera to wake (`camera.start_monitor`). */
+  onWake: () => void = () => {};
+  /** Headers of every request for the still picture. */
+  readonly monitorHeaders: IncomingMessage['headers'][] = [];
+
+  private onMonitor(req: IncomingMessage, res: ServerResponse): void {
+    this.monitorHeaders.push(req.headers);
+    const { jpeg, writtenAt } = this.monitor!;
+    res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': jpeg.length, 'last-modified': new Date(writtenAt).toUTCString() });
+    res.end(jpeg);
   }
 
   /** Push a bare notification (no params) to every client, e.g. notify_webcams_changed. */
@@ -347,6 +362,10 @@ export class FakeMoonraker {
       case 'server.webcams.list':
         if (this.opts.webcamComponent === false) return fail(RPC_METHOD_NOT_FOUND, 'Method not found: server.webcams.list');
         return reply({ webcams: clone(this.opts.webcams ?? []) });
+      case 'camera.start_monitor':
+        if (!this.monitor) return fail(RPC_METHOD_NOT_FOUND, 'Method not found: camera.start_monitor');
+        reply({ state: 'success' });
+        return this.onWake();
       case 'printer.print.start': {
         const filename = String(params.filename ?? '');
         if (!this.files.has(filename)) return fail(KLIPPY_REQUEST_ERROR, 'Unable to open file');
@@ -424,6 +443,10 @@ export class FakeMoonraker {
     } else if (word === 'M220') {
       const s = letter('S');
       if (s !== null) this.setStatus({ gcode_move: { speed_factor: s / 100 } });
+    } else if (word === 'SET_LED') {
+      const channel = (c: string): number => num(kv[c]) ?? 0;
+      const led = `led ${kv.LED}`;
+      if (led in this.status) this.setStatus({ [led]: { color_data: [['RED', 'GREEN', 'BLUE', 'WHITE'].map(channel)] } });
     } else if (word === 'SET_PIN') {
       const value = num(kv.VALUE);
       const pin = kv.PIN;

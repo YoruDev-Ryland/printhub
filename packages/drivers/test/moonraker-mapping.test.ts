@@ -27,7 +27,7 @@ function view(over: Partial<KlipperView> = {}, status: KlipperView['status'] = {
     nozzleDiameters: extruders.map(() => 0.4),
     fileMeta: null,
     chamberObject: 'temperature_sensor chamber',
-    lightPin: 'caselight',
+    lightObject: 'output_pin caselight',
     bedClear: true,
     finishAcknowledged: false,
     firmware: 'v2025.01-kalico',
@@ -152,7 +152,7 @@ describe('moonraker mapping', () => {
   });
 
   it('no fan, no light, no chamber → capabilities off, light null', () => {
-    const v = view({ lightPin: null, chamberObject: null });
+    const v = view({ lightObject: null, chamberObject: null });
     delete v.status.fan;
     const s = toSnapshot('p1', v, []);
     expect(s.light).toBeNull();
