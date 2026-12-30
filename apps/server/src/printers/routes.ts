@@ -303,7 +303,10 @@ export async function printerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get<IdParams>('/api/printers/:id/access', async (req): Promise<PrinterAccessEntry[]> => {
-    await requirePrinterPermission(req, req.params.id, 'manage');
+    // Site admins may see and change who uses any printer; using it themselves still takes a role on it.
+    const me = await requireUser(req);
+    if (!me.isAdmin) await requirePrinterPermission(req, req.params.id, 'manage');
+    else if (!printerExists(db, req.params.id)) throw new HttpError(404, 'Printer not found');
     return db
       .select({ userId: users.id, username: users.username, role: printerGrants.role, estop: printerGrants.estop })
       .from(printerGrants)
@@ -322,8 +325,8 @@ export async function printerRoutes(app: FastifyInstance): Promise<void> {
       const mine = grantFor(db, id, me.id);
       let override = false;
       if (!can(mine, 'manage')) {
-        // A site admin without a grant may only ever set role 'owner' (recovery path).
-        if (me.isAdmin && body.role === 'owner') {
+        // A site admin may change anyone's role on any printer, their own included. It is audited as an override.
+        if (me.isAdmin) {
           if (!printerExists(db, id)) throw new HttpError(404, 'Printer not found');
           override = true;
         } else if (!can(mine, 'view')) {
@@ -339,7 +342,7 @@ export async function printerRoutes(app: FastifyInstance): Promise<void> {
         audit(tx, {
           userId: me.id,
           printerId: id,
-          action: override ? 'admin_owner_override' : 'printer_access_changed',
+          action: !override ? 'printer_access_changed' : body.role === 'owner' ? 'admin_owner_override' : 'admin_access_override',
           detail: { targetUserId: userId, role: body.role, estop: body.estop },
         }),
         app.bus,

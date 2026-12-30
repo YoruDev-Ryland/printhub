@@ -140,17 +140,13 @@ describe('printer registry and roles', () => {
     expect((await put(bob.cookie, pid, carol.id, { role: 'god', estop: false })).statusCode).toBe(400);
   });
 
-  it('admin with no grant is blocked (404) until an audited owner override', async () => {
+  it('admin with no role cannot use a printer (404) until an audited owner override', async () => {
     const { admin, adminId } = await boot();
     const bob = await addUser(admin, 'bob');
     const pid = (await mkPrinter(admin, [bob.id], { secrets: { k: 'v' } })).json().id;
 
     expect((await app.inject({ url: `/api/printers/${pid}/secrets`, headers: { cookie: admin } })).statusCode).toBe(404);
-    expect((await app.inject({ url: `/api/printers/${pid}/access`, headers: { cookie: admin } })).statusCode).toBe(404);
     expect((await app.inject({ url: '/api/printers', headers: { cookie: admin } })).json()).toEqual([]);
-    // override is owner-only
-    expect((await put(admin, pid, adminId, { role: 'viewer', estop: false })).statusCode).toBe(404);
-    expect((await put(admin, pid, adminId, { role: null, estop: false })).statusCode).toBe(404);
     expect(actions()).not.toContain('admin_owner_override');
 
     expect((await put(admin, pid, adminId, { role: 'owner', estop: false })).statusCode).toBe(204);
@@ -159,15 +155,39 @@ describe('printer registry and roles', () => {
     expect((await app.inject({ url: '/api/printers', headers: { cookie: admin } })).json()).toHaveLength(1);
   });
 
-  it('admin with a viewer grant gets 403 (not override) for non-owner bodies, may override to owner; non-admins cannot', async () => {
+  it('admin sees and changes who uses a printer someone else owns, and is no more than the role they pick', async () => {
+    const { admin, adminId } = await boot();
+    const bob = await addUser(admin, 'bob');
+    const carol = await addUser(admin, 'carol');
+    const pid = (await mkPrinter(admin, [bob.id], { secrets: { k: 'v' } })).json().id;
+    const access = async () =>
+      (await app.inject({ url: `/api/printers/${pid}/access`, headers: { cookie: admin } })).json().map((e: { username: string; role: string }) => [e.username, e.role]);
+    expect(await access()).toEqual([['bob', 'owner']]);
+
+    expect((await put(admin, pid, adminId, { role: 'viewer', estop: false })).statusCode).toBe(204);
+    expect((await put(admin, pid, carol.id, { role: 'operator', estop: true })).statusCode).toBe(204);
+    expect((await access()).slice(1)).toEqual([['bob', 'owner'], ['carol', 'operator']]);
+    expect((await app.inject({ url: '/api/printers', headers: { cookie: admin } })).json()).toMatchObject([{ id: pid, grant: { role: 'viewer', estop: false } }]);
+    expect((await app.inject({ url: `/api/printers/${pid}/secrets`, headers: { cookie: admin } })).statusCode).toBe(403);
+    expect(actions().filter((a) => a === 'admin_access_override')).toHaveLength(2);
+
+    // the last owner stays, for admins too
+    expect((await put(admin, pid, bob.id, { role: 'viewer', estop: false })).statusCode).toBe(409);
+    expect((await put(admin, pid, adminId, { role: null, estop: false })).statusCode).toBe(204);
+    expect((await app.inject({ url: '/api/printers', headers: { cookie: admin } })).json()).toEqual([]);
+    expect((await app.inject({ url: '/api/printers/missing/access', headers: { cookie: admin } })).statusCode).toBe(404);
+    expect((await put(admin, 'missing', carol.id, { role: 'viewer', estop: false })).statusCode).toBe(404);
+  });
+
+  it('admin with a viewer role may still make anyone owner; non-admins cannot change access', async () => {
     const { admin, adminId } = await boot();
     const bob = await addUser(admin, 'bob');
     const carol = await addUser(admin, 'carol');
     const pid = (await mkPrinter(admin, [bob.id])).json().id;
     await put(bob.cookie, pid, adminId, { role: 'viewer', estop: false });
-    expect((await put(admin, pid, carol.id, { role: 'viewer', estop: false })).statusCode).toBe(403);
     // non-admin never gets the override
     expect((await put(carol.cookie, pid, carol.id, { role: 'owner', estop: false })).statusCode).toBe(404);
+    expect((await app.inject({ url: `/api/printers/${pid}/access`, headers: { cookie: carol.cookie } })).statusCode).toBe(404);
     // admin can make anyone owner
     expect((await put(admin, pid, carol.id, { role: 'owner', estop: false })).statusCode).toBe(204);
     expect(actions()).toContain('admin_owner_override');

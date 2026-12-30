@@ -68,6 +68,11 @@
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
 }
+.dialog-access {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
 .dialog-body {
   margin-top: var(--s5);
 }

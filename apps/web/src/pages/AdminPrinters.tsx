@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { Dialog } from 'radix-ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdminPrinterSummary, Role } from '@printhub/shared';
+import { AccessPanel } from '../components/AccessPanel';
 import { AddPrinterDialog } from '../components/AddPrinterDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
@@ -17,6 +19,7 @@ function PrinterAdminRow({ printer, onError }: { printer: AdminPrinterSummary; o
   const me = useCurrentUser();
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState(false);
+  const [access, setAccess] = useState(false);
   const takeOver = useMutation({
     // A site admin may always make themselves an owner. The server records it as an override.
     mutationFn: () => endpoints.setAccess(printer.id, me.id, { role: 'owner', estop: false }),
@@ -63,23 +66,46 @@ function PrinterAdminRow({ printer, onError }: { printer: AdminPrinterSummary; o
         )}
       </td>
       <td className="col-act">
-        {printer.myRole !== 'owner' && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={takeOver.isPending}
-            aria-label={`Make me owner of ${printer.name}`}
-            onClick={() => setConfirm(true)}
-          >
-            Make me owner
+        <div className="row-acts">
+          <button type="button" className="btn btn-sm" aria-label={`Who can use ${printer.name}`} onClick={() => setAccess(true)}>
+            Access
           </button>
-        )}
+          {printer.myRole !== 'owner' && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={takeOver.isPending}
+              aria-label={`Make me owner of ${printer.name}`}
+              onClick={() => setConfirm(true)}
+            >
+              Make me owner
+            </button>
+          )}
+        </div>
+        <Dialog.Root open={access} onOpenChange={setAccess}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="dialog-overlay" />
+            <Dialog.Content className="dialog dialog-access">
+              <Dialog.Title className="dialog-title">Who can use {printer.name}</Dialog.Title>
+              <Dialog.Description className="dialog-text">
+                Viewers watch. Operators can also print. Owners control the printer and this list. Changes you make to a
+                printer you don’t own are recorded in the audit log.
+              </Dialog.Description>
+              <div className="dialog-body">
+                <AccessPanel printerId={printer.id} printerName={printer.name} />
+              </div>
+              <div className="dialog-acts">
+                <Dialog.Close className="btn">Done</Dialog.Close>
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
         <ConfirmDialog
           open={confirm}
           onOpenChange={setConfirm}
           tone="primary"
           title={`Make yourself an owner of ${printer.name}?`}
-          description="Being a site admin doesn’t give you control of printers. This override does, and it is recorded in the audit log with your name."
+          description="Owners control the printer and its settings. This is recorded in the audit log with your name."
           confirmLabel="Make me owner"
           onConfirm={() => takeOver.mutate()}
         />
@@ -100,7 +126,7 @@ export function AdminPrinters() {
         <div>
           <h2 className="tab-title">All printers</h2>
           <p className="page-lede">
-            Every printer on this hub. Owners change a printer’s settings and who can use it from the printer’s own page.
+            Every printer on this hub, and who can use each one. To see or use one yourself, give yourself a role on it.
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>

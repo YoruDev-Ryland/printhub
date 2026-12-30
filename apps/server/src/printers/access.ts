@@ -33,7 +33,7 @@ export function printerExists(db: Reader, printerId: string): boolean {
   return !!db.select({ id: printers.id }).from(printers).where(eq(printers.id, printerId)).get();
 }
 
-/** 401 if anonymous, 404 if the caller cannot even view the printer, 403 if they lack `p`. Site admin status grants nothing. */
+/** 401 if anonymous, 404 if the caller cannot even view the printer, 403 if they lack `p`. Site admin status grants nothing here. */
 export async function requirePrinterPermission(
   req: FastifyRequest,
   printerId: string,

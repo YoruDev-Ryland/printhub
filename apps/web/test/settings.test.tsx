@@ -620,6 +620,30 @@ describe('Admin printers page', () => {
     );
   });
 
+  it('a site admin gives themselves the viewer role on someone else’s printer', async () => {
+    const access: PrinterAccessEntry[] = [{ userId: 'u2', username: 'sam', role: 'owner', estop: false }];
+    const { calls } = mockApi({
+      ...signedIn(true),
+      'GET /api/admin/printers': () => ({ status: 200, body: printers }),
+      'GET /api/printers/p2/access': () => ({ status: 200, body: access }),
+      'GET /api/users/directory': () => ({ status: 200, body: [{ id: 'u1', username: 'robin' }, { id: 'u2', username: 'sam' }] }),
+      'PUT /api/printers/p2/access/u1': () => {
+        access.unshift({ userId: 'u1', username: 'robin', role: 'viewer', estop: false });
+        return { status: 204 };
+      },
+    });
+    renderApp('/settings/printers');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Who can use Ender' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Who can use Ender' });
+    expect(await within(dialog).findByRole('combobox', { name: 'Role for sam' })).toHaveValue('owner');
+    await user.selectOptions(await within(dialog).findByRole('combobox', { name: 'Add a person' }), 'robin (you)');
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(await within(dialog).findByRole('combobox', { name: 'Role for robin' })).toHaveValue('viewer');
+    expect(calls).toContainEqual({ method: 'PUT', path: '/api/printers/p2/access/u1', body: { role: 'viewer', estop: false } });
+    expect(calls.filter((c) => c.path === '/api/admin/printers').length).toBeGreaterThan(1); // "Your role" follows
+  });
+
   it('is not found for non-admins', async () => {
     mockApi(signedIn(false));
     renderApp('/settings/printers');

@@ -127,6 +127,7 @@ function HeaderActions({ printer, snapshot }: { printer: PrinterSummary; snapsho
 function Tabs({ printer }: { printer: PrinterSummary }) {
   const base = printerPath(printer.id);
   const manage = can(printer.grant, 'manage');
+  const { isAdmin } = useCurrentUser();
   // Klipper printers only: the others offer no console or macros.
   const consoleTab = printer.driver === 'moonraker' && (can(printer.grant, 'console') || can(printer.grant, 'control'));
   const cls = ({ isActive }: { isActive: boolean }) => `ptab${isActive ? ' ptab-cur' : ''}`;
@@ -159,7 +160,7 @@ function Tabs({ printer }: { printer: PrinterSummary }) {
           Console
         </NavLink>
       )}
-      {manage && (
+      {(manage || isAdmin) && (
         <NavLink to={`${base}/access`} className={cls}>
           Access
         </NavLink>
